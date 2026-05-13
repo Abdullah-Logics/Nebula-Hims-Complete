@@ -30,291 +30,107 @@ function TrendChart({
 }) {
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null)
 
-  // Safety check: if data is empty, don't try to draw
   if (!data || data.length === 0) {
     return <div className="text-[#c8cce0] text-sm text-center py-10">No trend data available</div>
   }
 
   const width = 500
   const height = 200
-  const padding = { top: 20, right: 60, bottom: 40, left: 50 }
-  const chartWidth = width - padding.left - padding.right
-  const chartHeight = height - padding.top - padding.bottom
+  const padding = { top: 20, right: 60, bottom: 40, left: 40 }
 
-  const values = type === "bp" 
-    ? data.flatMap(d => [d.systolic, d.diastolic]).filter(v => typeof v === 'number' && !isNaN(v))
-    : data.map(d => d.heartRate).filter(v => typeof v === 'number' && !isNaN(v))
-  
-  // Prevent Infinity if values array is empty
-  let minY = values.length > 0 ? Math.min(...values) - 10 : 0
-  let maxY = values.length > 0 ? Math.max(...values) + 10 : 100
+  // ✅ CRITICAL FIX: Math.max logic to prevent Divide By Zero crashes
+  const minSys = Math.min(...data.map((d) => d.systolic))
+  const maxSys = Math.max(...data.map((d) => d.systolic))
+  const minDia = Math.min(...data.map((d) => d.diastolic))
+  const maxDia = Math.max(...data.map((d) => d.diastolic))
+  const minHR = Math.min(...data.map((d) => d.heartRate))
+  const maxHR = Math.max(...data.map((d) => d.heartRate))
+
+  const overallMin = type === "bp" ? Math.min(minSys, minDia) - 10 : minHR - 10
+  const overallMax = type === "bp" ? Math.max(maxSys, maxDia) + 10 : maxHR + 10
+
+  const getX = (index: number) => padding.left + (index * (width - padding.left - padding.right)) / Math.max(1, data.length - 1)
   
   // Prevent division by zero if all values are exactly the same
-  if (maxY === minY) {
-      maxY += 10;
-      minY -= 10;
-  }
-
-  const threshold = type === "bp" ? 140 : 100
-
-  // Guard against division by zero
-  const getX = (index: number) => padding.left + (data.length > 1 ? (index / (data.length - 1)) * chartWidth : chartWidth / 2)
   const getY = (value: number) => {
-    if (typeof value !== 'number' || isNaN(value)) return padding.top + chartHeight;
-    return padding.top + ((maxY - value) / (maxY - minY)) * chartHeight;
+    const range = overallMax - overallMin
+    const safeRange = range === 0 ? 1 : range // <-- The Crash Fix
+    return height - padding.bottom - ((value - overallMin) / safeRange) * (height - padding.top - padding.bottom)
   }
 
-  const createPath = (values: number[]) => {
-    return values
-      .filter(v => typeof v === 'number' && !isNaN(v))
-      .map((v, i) => `${i === 0 ? "M" : "L"} ${getX(i)} ${getY(v)}`)
-      .join(" ")
-  }
+  const systolicPoints = data.map((d, i) => `${getX(i)},${getY(d.systolic)}`).join(" ")
+  const diastolicPoints = data.map((d, i) => `${getX(i)},${getY(d.diastolic)}`).join(" ")
+  const hrPoints = data.map((d, i) => `${getX(i)},${getY(d.heartRate)}`).join(" ")
 
   return (
-    <div className="bg-white/[0.03] rounded-xl p-5">
-      <div className="flex items-center gap-2 mb-4">
-        <div className="w-1 h-4 rounded-full bg-[#00ffdd]" />
-        <h4 className="text-[#00ffdd] text-xs uppercase tracking-wider">
-          {type === "bp" ? "Blood Pressure Trend — Last 5 Readings" : "Heart Rate Trend — Last 5 Readings"}
-        </h4>
-      </div>
-      
-      <svg width="100%" viewBox={`0 0 ${width} ${height}`} className="overflow-visible">
-        {/* Grid lines */}
-        {[0, 1, 2, 3, 4].map((i) => (
-          <line
-            key={i}
-            x1={padding.left}
-            y1={padding.top + (i * chartHeight) / 4}
-            x2={width - padding.right}
-            y2={padding.top + (i * chartHeight) / 4}
-            stroke="rgba(255,255,255,0.05)"
-          />
+    <div className="relative w-full overflow-hidden" style={{ aspectRatio: "500/200" }}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible">
+        <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
+        
+        {data.map((d, i) => (
+          <text key={i} x={getX(i)} y={height - padding.bottom + 20} fill="#c8cce0" fontSize="10" textAnchor="middle">
+            {new Date(d.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          </text>
         ))}
-
-        {/* Threshold line - Wrapped in safety check to fix NaN error */}
-        {!isNaN(getY(threshold)) && (
-           <>
-            <line
-              x1={padding.left}
-              y1={getY(threshold)}
-              x2={width - padding.right}
-              y2={getY(threshold)}
-              stroke="#ff6b8a"
-              strokeDasharray="4 4"
-              strokeWidth={1}
-            />
-            <text
-              x={width - padding.right + 5}
-              y={getY(threshold) + 4}
-              fill="#ff6b8a"
-              fontSize={9}
-            >
-              {type === "bp" ? "High BP" : "Elevated"}
-            </text>
-          </>
-        )}
 
         {type === "bp" ? (
           <>
-            {/* Systolic line */}
-            <path
-              d={createPath(data.map(d => d.systolic))}
-              fill="none"
-              stroke="#00ffdd"
-              strokeWidth={2}
-              strokeDasharray="6 3"
-            />
-            {/* Diastolic line */}
-            <path
-              d={createPath(data.map(d => d.diastolic))}
-              fill="none"
-              stroke="#b388ff"
-              strokeWidth={2}
-              strokeDasharray="6 3"
-            />
-            {/* Data points */}
+            <polyline points={systolicPoints} fill="none" stroke="#ff6b8a" strokeWidth="2" />
+            <polyline points={diastolicPoints} fill="none" stroke="#5ab4ff" strokeWidth="2" />
             {data.map((d, i) => (
-              <g key={i}>
-                {!isNaN(getY(d.systolic)) && (
-                   <circle
-                     cx={getX(i)}
-                     cy={getY(d.systolic)}
-                     r={hoveredPoint === i ? 6 : 4}
-                     fill="#00ffdd"
-                     className="cursor-pointer transition-all"
-                     onMouseEnter={() => setHoveredPoint(i)}
-                     onMouseLeave={() => setHoveredPoint(null)}
-                   />
+              <g key={`sys-${i}`} onMouseEnter={() => setHoveredPoint(i)} onMouseLeave={() => setHoveredPoint(null)}>
+                <circle cx={getX(i)} cy={getY(d.systolic)} r="4" fill="#0f1e4a" stroke="#ff6b8a" strokeWidth="2" className="transition-all hover:r-6 cursor-pointer" />
+                {hoveredPoint === i && (
+                  <text x={getX(i)} y={getY(d.systolic) - 10} fill="white" fontSize="12" fontWeight="bold" textAnchor="middle">
+                    {d.systolic}
+                  </text>
                 )}
-                {!isNaN(getY(d.diastolic)) && (
-                   <circle
-                     cx={getX(i)}
-                     cy={getY(d.diastolic)}
-                     r={hoveredPoint === i ? 6 : 4}
-                     fill="#b388ff"
-                     className="cursor-pointer transition-all"
-                     onMouseEnter={() => setHoveredPoint(i)}
-                     onMouseLeave={() => setHoveredPoint(null)}
-                   />
+              </g>
+            ))}
+            {data.map((d, i) => (
+              <g key={`dia-${i}`} onMouseEnter={() => setHoveredPoint(i)} onMouseLeave={() => setHoveredPoint(null)}>
+                <circle cx={getX(i)} cy={getY(d.diastolic)} r="4" fill="#0f1e4a" stroke="#5ab4ff" strokeWidth="2" className="transition-all hover:r-6 cursor-pointer" />
+                {hoveredPoint === i && (
+                  <text x={getX(i)} y={getY(d.diastolic) + 20} fill="white" fontSize="12" fontWeight="bold" textAnchor="middle">
+                    {d.diastolic}
+                  </text>
                 )}
               </g>
             ))}
           </>
         ) : (
           <>
-            {/* Heart rate line */}
-            <path
-              d={createPath(data.map(d => d.heartRate))}
-              fill="none"
-              stroke="#00e676"
-              strokeWidth={2}
-              strokeDasharray="6 3"
-            />
-            {/* Data points */}
+            <polyline points={hrPoints} fill="none" stroke="#00e676" strokeWidth="2" />
             {data.map((d, i) => (
-               !isNaN(getY(d.heartRate)) && (
-                 <circle
-                   key={i}
-                   cx={getX(i)}
-                   cy={getY(d.heartRate)}
-                   r={hoveredPoint === i ? 6 : 4}
-                   fill="#00e676"
-                   className="cursor-pointer transition-all"
-                   onMouseEnter={() => setHoveredPoint(i)}
-                   onMouseLeave={() => setHoveredPoint(null)}
-                 />
-               )
+              <g key={`hr-${i}`} onMouseEnter={() => setHoveredPoint(i)} onMouseLeave={() => setHoveredPoint(null)}>
+                <circle cx={getX(i)} cy={getY(d.heartRate)} r="4" fill="#0f1e4a" stroke="#00e676" strokeWidth="2" className="transition-all hover:r-6 cursor-pointer" />
+                {hoveredPoint === i && (
+                  <text x={getX(i)} y={getY(d.heartRate) - 10} fill="white" fontSize="12" fontWeight="bold" textAnchor="middle">
+                    {d.heartRate}
+                  </text>
+                )}
+              </g>
             ))}
           </>
         )}
-
-        {/* X axis labels */}
-        {data.map((d, i) => (
-          <text
-            key={`x-${i}`}
-            x={getX(i)}
-            y={height - 10}
-            textAnchor="middle"
-            fill="#c8cce0"
-            fontSize={10}
-          >
-            {d.date}
-          </text>
-        ))}
-
-        {/* Y axis labels */}
-        {[0, 1, 2, 3, 4].map((i) => {
-          const value = Math.round(maxY - (i * (maxY - minY)) / 4)
-          return (
-            <text
-              key={`y-${i}`}
-              x={padding.left - 10}
-              y={padding.top + (i * chartHeight) / 4 + 4}
-              textAnchor="end"
-              fill="#c8cce0"
-              fontSize={10}
-            >
-              {value}
-            </text>
-          )
-        })}
-
-        {/* Tooltip */}
-        {hoveredPoint !== null && data[hoveredPoint] && (
-          <g>
-            <rect
-              x={getX(hoveredPoint) - 50}
-              y={getY(type === "bp" ? (data[hoveredPoint].systolic || 0) : (data[hoveredPoint].heartRate || 0)) - 55}
-              width={100}
-              height={type === "bp" ? 50 : 35}
-              rx={8}
-              fill="rgba(15,30,74,0.95)"
-              stroke="rgba(255,255,255,0.15)"
-            />
-            <text
-              x={getX(hoveredPoint)}
-              y={getY(type === "bp" ? (data[hoveredPoint].systolic || 0) : (data[hoveredPoint].heartRate || 0)) - 38}
-              textAnchor="middle"
-              fill="white"
-              fontSize={10}
-            >
-              {data[hoveredPoint].date}
-            </text>
-            {type === "bp" ? (
-              <>
-                <text
-                  x={getX(hoveredPoint)}
-                  y={getY(data[hoveredPoint].systolic || 0) - 24}
-                  textAnchor="middle"
-                  fill="#00ffdd"
-                  fontSize={10}
-                >
-                  Sys: {data[hoveredPoint].systolic || '--'}
-                </text>
-                <text
-                  x={getX(hoveredPoint)}
-                  y={getY(data[hoveredPoint].systolic || 0) - 10}
-                  textAnchor="middle"
-                  fill="#b388ff"
-                  fontSize={10}
-                >
-                  Dia: {data[hoveredPoint].diastolic || '--'}
-                </text>
-              </>
-            ) : (
-              <text
-                x={getX(hoveredPoint)}
-                y={getY(data[hoveredPoint].heartRate || 0) - 24}
-                textAnchor="middle"
-                fill="#00e676"
-                fontSize={10}
-              >
-                HR: {data[hoveredPoint].heartRate || '--'} bpm
-              </text>
-            )}
-          </g>
-        )}
       </svg>
-
-      {/* Legend */}
-      <div className="flex items-center gap-4 mt-4">
-        {type === "bp" ? (
-          <>
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-[#00ffdd]" />
-              <span className="text-[#c8cce0] text-xs">Systolic</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-[#b388ff]" />
-              <span className="text-[#c8cce0] text-xs">Diastolic</span>
-            </div>
-          </>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <div className="w-2 h-2 rounded-full bg-[#00e676]" />
-            <span className="text-[#c8cce0] text-xs">Heart Rate</span>
-          </div>
-        )}
-      </div>
+      {type === "bp" && (
+        <div className="absolute top-0 right-0 flex flex-col gap-1 text-[10px]">
+          <div className="flex items-center gap-1.5"><div className="w-2 h-0.5 bg-[#ff6b8a]"></div><span className="text-[#c8cce0]">Systolic</span></div>
+          <div className="flex items-center gap-1.5"><div className="w-2 h-0.5 bg-[#5ab4ff]"></div><span className="text-[#c8cce0]">Diastolic</span></div>
+        </div>
+      )}
     </div>
   )
 }
 
 export function TrendPanel({ selectedRecord, historicalData }: TrendPanelProps) {
-  const [activeTab, setActiveTab] = useState<"bp" | "hr">("bp")
-
   if (!selectedRecord) {
     return (
-      <div className="mx-8 bg-white/[0.05] border border-white/10 rounded-2xl p-12">
-        <div className="flex flex-col items-center justify-center text-center">
-          <Activity className="w-16 h-16 text-[#00ffdd]/30 mb-4" />
-          <h3 className="text-white font-bold text-lg mb-2">Select a patient above</h3>
-          <p className="text-[#c8cce0] text-sm">
-            Click any vitals row to view their health trend and detailed readings
-          </p>
-        </div>
+      <div className="h-full flex flex-col items-center justify-center p-8 text-center" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", border: "1px solid rgba(255, 255, 255, 0.10)", borderRadius: "16px" }}>
+        <Activity className="w-16 h-16 text-white/20 mb-4" />
+        <h3 className="text-white font-bold text-lg mb-2">Select a Record</h3>
+        <p className="text-[#c8cce0] text-sm">Click any patient in the table to view their vital trends over time.</p>
       </div>
     )
   }
@@ -325,127 +141,98 @@ export function TrendPanel({ selectedRecord, historicalData }: TrendPanelProps) 
   const bsStatus = getBSStatus(selectedRecord.bloodSugar)
 
   return (
-    <div className="mx-8 bg-white/[0.05] border border-[#00ffdd]/20 rounded-2xl overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-white/[0.08]">
-        <div className="flex items-center gap-3">
-          <h2 className="text-white font-bold text-base">Vitals Trend</h2>
-          <span className="px-3 py-1 rounded-full text-[#00ffdd] text-sm bg-[#00ffdd]/10">
-            {selectedRecord.patientName}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveTab("bp")}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              activeTab === "bp"
-                ? "bg-[#00ffdd]/15 border border-[#00ffdd]/30 text-[#00ffdd]"
-                : "text-[#c8cce0] hover:text-white"
-            }`}
-          >
-            BP Trend
-          </button>
-          <button
-            onClick={() => setActiveTab("hr")}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              activeTab === "hr"
-                ? "bg-[#00ffdd]/15 border border-[#00ffdd]/30 text-[#00ffdd]"
-                : "text-[#c8cce0] hover:text-white"
-            }`}
-          >
-            Heart Rate Trend
-          </button>
+    <div className="h-full flex flex-col" style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", border: "1px solid rgba(255, 255, 255, 0.10)", borderRadius: "16px" }}>
+      <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+        <div>
+          <h3 className="text-white font-bold">{selectedRecord.patientName}</h3>
+          <p className="text-[#c8cce0] text-xs">Patient ID: {selectedRecord.patientId}</p>
         </div>
       </div>
 
-      <div className="p-4">
-        <div className="h-px bg-white/[0.08] mb-4" />
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        <div>
+          <h4 className="text-[#c8cce0] text-xs uppercase tracking-wider mb-3">Blood Pressure Trend</h4>
+          <TrendChart type="bp" data={historicalData} />
+        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[65%_35%] gap-4">
-          {/* Chart */}
-          <TrendChart type={activeTab} data={historicalData} />
+        <div>
+          <h4 className="text-[#c8cce0] text-xs uppercase tracking-wider mb-3">Heart Rate Trend</h4>
+          <TrendChart type="hr" data={historicalData} />
+        </div>
 
-          {/* Latest Readings */}
-          <div className="bg-white/[0.03] rounded-xl p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-1 h-4 rounded-full bg-[#b388ff]" />
-              <h4 className="text-[#b388ff] text-xs uppercase tracking-wider">Latest Readings</h4>
-            </div>
-
-            <div className="space-y-3">
-              {/* Blood Pressure */}
-              <div className="bg-white/[0.04] rounded-lg p-3 flex items-center justify-between">
+        <div>
+          <h4 className="text-[#c8cce0] text-xs uppercase tracking-wider mb-3">Latest Readings Details</h4>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-white/[0.04] rounded-lg p-3">
+              <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-3">
-                  <Heart className="w-5 h-5 text-[#00ffdd]" />
+                  <Activity className="w-5 h-5 text-[#ff6b8a]" />
                   <div>
                     <p className="text-[#c8cce0] text-xs">Blood Pressure</p>
-                    <p className="text-white font-bold">
-                      {selectedRecord.bloodPressure.systolic}/{selectedRecord.bloodPressure.diastolic} mmHg
-                    </p>
+                    <p className="text-white font-bold">{selectedRecord.bloodPressure.systolic}/{selectedRecord.bloodPressure.diastolic} <span className="text-xs font-normal text-[#c8cce0]">mmHg</span></p>
                   </div>
                 </div>
                 <StatusBadge {...bpStatus} />
               </div>
-
-              {/* Temperature */}
-              <div className="bg-white/[0.04] rounded-lg p-3 flex items-center justify-between">
+              
+              <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-3">
                   <Thermometer className="w-5 h-5 text-[#ffab40]" />
                   <div>
                     <p className="text-[#c8cce0] text-xs">Temperature</p>
-                    <p className="text-white font-bold">{selectedRecord.temperature.toFixed(1)}°C</p>
+                    <p className="text-white font-bold">{selectedRecord.temperature} <span className="text-xs font-normal text-[#c8cce0]">°C</span></p>
                   </div>
                 </div>
                 <StatusBadge {...tempStatus} />
               </div>
 
-              {/* Heart Rate */}
-              <div className="bg-white/[0.04] rounded-lg p-3 flex items-center justify-between">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <Activity className="w-5 h-5 text-[#00e676]" />
+                  <Heart className="w-5 h-5 text-[#00e676]" />
                   <div>
                     <p className="text-[#c8cce0] text-xs">Heart Rate</p>
-                    <p className="text-white font-bold">{selectedRecord.heartRate} bpm</p>
+                    <p className="text-white font-bold">{selectedRecord.heartRate} <span className="text-xs font-normal text-[#c8cce0]">bpm</span></p>
                   </div>
                 </div>
                 <StatusBadge {...hrStatus} />
               </div>
+            </div>
 
-              {/* Blood Sugar */}
-              <div className="bg-white/[0.04] rounded-lg p-3 flex items-center justify-between">
+            <div className="bg-white/[0.04] rounded-lg p-3">
+              <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-3">
                   <Droplet className="w-5 h-5 text-[#b388ff]" />
                   <div>
                     <p className="text-[#c8cce0] text-xs">Blood Sugar</p>
-                    <p className="text-white font-bold">{selectedRecord.bloodSugar} mg/dL</p>
+                    <p className="text-white font-bold">{selectedRecord.bloodSugar} <span className="text-xs font-normal text-[#c8cce0]">mg/dL</span></p>
                   </div>
                 </div>
                 <StatusBadge {...bsStatus} />
               </div>
 
-              {/* Weight */}
-              <div className="bg-white/[0.04] rounded-lg p-3 flex items-center gap-3">
+              <div className="flex items-center gap-3 mb-2 pt-2 border-t border-white/10">
                 <Scale className="w-5 h-5 text-[#5ab4ff]" />
                 <div>
                   <p className="text-[#c8cce0] text-xs">Weight</p>
-                  <p className="text-white font-bold">{selectedRecord.weight} kg</p>
+                  <p className="text-white font-bold">{selectedRecord.weight} <span className="text-xs font-normal text-[#c8cce0]">kg</span></p>
                 </div>
               </div>
 
-              {/* Height */}
-              <div className="bg-white/[0.04] rounded-lg p-3 flex items-center gap-3">
+              <div className="flex items-center gap-3 pt-2 border-t border-white/10">
                 <Ruler className="w-5 h-5 text-[#c8cce0]" />
                 <div>
                   <p className="text-[#c8cce0] text-xs">Height</p>
-                  <p className="text-white font-bold">{selectedRecord.height} cm</p>
+                  <p className="text-white font-bold">{selectedRecord.height} <span className="text-xs font-normal text-[#c8cce0]">cm</span></p>
                 </div>
               </div>
             </div>
+          </div>
 
-            <div className="mt-4 pt-3 border-t border-white/[0.08]">
-              <p className="text-[#c8cce0] text-xs">Recorded on</p>
-              <p className="text-white text-sm">{selectedRecord.recordedDate}</p>
-            </div>
+          <div className="mt-4 pt-3 border-t border-white/[0.08]">
+            <p className="text-[#c8cce0] text-xs">Recorded on</p>
+            <p className="text-white text-sm">
+              {new Date(selectedRecord.recordedDate).toLocaleDateString()} at {new Date(selectedRecord.recordedDate).toLocaleTimeString()}
+            </p>
           </div>
         </div>
       </div>

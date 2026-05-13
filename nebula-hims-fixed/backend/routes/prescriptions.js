@@ -3,7 +3,6 @@
 // 24L-0521 Hira Waseem;
 // 24L-0522 Adeena Fatima;
 
-
 const express = require('express');
 const router = express.Router();
 const { getPool, sql } = require('../config/db');
@@ -76,7 +75,7 @@ router.post('/', async (req, res) => {
       .input('Dose', sql.VarChar, dose)
       .input('Disease', sql.VarChar, disease || null)
       .input('Date', sql.Date, date || new Date().toISOString().split('T')[0])
-      .input('Time', sql.Time, time || new Date().toTimeString().split(' ')[0])
+      .input('Time', sql.VarChar, time || new Date().toTimeString().split(' ')[0]) // ✅ FIXED: Changed to VarChar
       .input('Remarks', sql.NVarChar, remarks || null)
       .query(`
         INSERT INTO Prescription 

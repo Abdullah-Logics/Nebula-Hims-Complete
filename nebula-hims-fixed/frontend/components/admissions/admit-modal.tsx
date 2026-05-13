@@ -1,173 +1,199 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { X, Search } from "lucide-react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useState, useEffect } from "react"
+import { X, UserPlus, AlertTriangle } from "lucide-react"
 import api from "@/lib/api"
 
 interface AdmitModalProps {
-  open: boolean
+  isOpen: boolean
   onClose: () => void
-  preselectedPatient?: string
+  onSuccess: () => void
 }
 
-interface ApiPatient { PatientID: number; PatientName: string; DepartmentName?: string }
-interface ApiBed    { BedID: number; BedNumber: number; Status?: string; WardName?: string }
-interface ApiEmployee { EmployeeID: number; EmployeeName: string; Role: string }
+export function AdmitModal({ isOpen, onClose, onSuccess }: AdmitModalProps) {
+  const [patientId, setPatientId] = useState("")
+  const [bedId, setBedId] = useState("")
+  
+  const [pendingPatients, setPendingPatients] = useState<any[]>([])
+  const [availableBeds, setAvailableBeds] = useState<any[]>([])
+  
+  const [isLoading, setIsLoading] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-export function AdmitModal({ open, onClose, preselectedPatient }: AdmitModalProps) {
-  const [pendingPatients, setPendingPatients] = useState<ApiPatient[]>([])
-  const [availableBeds,   setAvailableBeds]   = useState<ApiBed[]>([])
-  const [doctors,         setDoctors]         = useState<ApiEmployee[]>([])
-  const [nurses,          setNurses]          = useState<ApiEmployee[]>([])
-
-  const [selectedPatient, setSelectedPatient] = useState(preselectedPatient || "")
-  const [selectedBed,     setSelectedBed]     = useState("")
-  const [admissionDate,   setAdmissionDate]   = useState(new Date().toISOString().split("T")[0])
-  const [vitals, setVitals] = useState({ bp: "", temperature: "", heartRate: "", bloodSugar: "" })
-  const [notes,           setNotes]           = useState("")
-  const [submitting,      setSubmitting]      = useState(false)
-
+  // Fetch pending patients and available beds when modal opens
   useEffect(() => {
-    if (!open) return
-    setSelectedPatient(preselectedPatient || "")
-    Promise.allSettled([
-      api.admissions.getPending(),
-      api.beds.getAll(),
-      api.employees.getAll(),
-    ]).then(([pendRes, bedRes, empRes]) => {
-      if (pendRes.status === "fulfilled") setPendingPatients(pendRes.value as ApiPatient[])
-      if (bedRes.status === "fulfilled") {
-        const all = bedRes.value as ApiBed[]
-        setAvailableBeds(all.filter((b) => b.Status?.toLowerCase() === "available" || !b.Status))
-      }
-      if (empRes.status === "fulfilled") {
-        const all = empRes.value as ApiEmployee[]
-        setDoctors(all.filter((e) => e.Role === "Doctor"))
-        setNurses(all.filter((e) => e.Role === "Nurse"))
-      }
-    })
-  }, [open, preselectedPatient])
+    if (isOpen) {
+      setIsLoading(true)
+      Promise.all([
+        api.admissions.getPending().catch(() => []),
+        api.beds.getAll().catch(() => [])
+      ]).then(([patients, beds]) => {
+        setPendingPatients(patients as any[])
+        
+        // Filter beds strictly for 'available' status
+        const emptyBeds = (beds as any[]).filter(b => 
+          b.Status?.toLowerCase() === 'available' || 
+          b.status?.toLowerCase() === 'available'
+        )
+        setAvailableBeds(emptyBeds)
+      }).finally(() => {
+        setIsLoading(false)
+      })
+    } else {
+      // Reset form when modal closes
+      setPatientId("")
+      setBedId("")
+    }
+  }, [isOpen])
+
+  if (!isOpen) return null
 
   const handleSubmit = async () => {
-    if (!selectedPatient || !selectedBed) return
-    setSubmitting(true)
+    if (!patientId || !bedId) return
+    setIsSubmitting(true)
+    
     try {
-      // Extract numeric IDs
-      const patientId = parseInt(selectedPatient.replace("PAT-", ""))
-      const bedId     = parseInt(selectedBed)
-
-      // Optionally record vitals first
-      let vitalsId: number | undefined
-      if (vitals.bp || vitals.temperature || vitals.heartRate || vitals.bloodSugar) {
-        const vitalsRes = await api.vitals.create({
-          patientId,
-          bloodPressure: vitals.bp,
-          temperature:   vitals.temperature ? parseFloat(vitals.temperature) : undefined,
-          heartRate:     vitals.heartRate   ? parseInt(vitals.heartRate)    : undefined,
-          bloodSugar:    vitals.bloodSugar  ? parseFloat(vitals.bloodSugar)  : undefined,
-        }) as { vitalsId?: number }
-        vitalsId = vitalsRes?.vitalsId
-      }
-
-      await api.admissions.admit({ patientId, bedId, vitalsId })
+      // ✅ Forces numeric IDs to match SQL Server expectations perfectly
+      await api.admissions.admit({
+        patientId: parseInt(patientId),
+        bedId: parseInt(bedId)
+      })
+      
+      onSuccess() // Refreshes the table behind it
       onClose()
-    } catch { /* ignore */ }
-    setSubmitting(false)
+    } catch (err: any) {
+      alert("Failed to admit patient: " + (err.message || "Check terminal"))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
-  const inputStyles =
-    "w-full rounded-[10px] border border-white/15 bg-white/[0.08] px-4 py-3 text-sm text-white placeholder:text-white/40 focus:border-[#00ffdd]/50 focus:outline-none focus:ring-1 focus:ring-[#00ffdd]/30"
-  const labelStyles = "mb-2 block text-sm text-[#c8cce0]"
-
   return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent
-        showCloseButton={false}
-        className="max-w-[580px] border border-white/15 bg-[#0f1e4a] p-9 backdrop-blur-[20px]"
-        style={{ boxShadow: "0 0 40px rgba(155, 109, 255, 0.2)" }}
+    <div 
+      className="fixed inset-0 z-50 flex items-center justify-center" 
+      style={{ backgroundColor: "rgba(0, 0, 0, 0.7)" }}
+    >
+      <div 
+        className="w-[500px] max-w-[90vw] rounded-[20px] p-9" 
+        style={{ 
+          backgroundColor: "#0f1e4a", 
+          border: "1px solid rgba(255, 255, 255, 0.15)", 
+          backdropFilter: "blur(20px)", 
+          boxShadow: "0 0 40px rgba(0, 255, 221, 0.15)" 
+        }}
       >
-        <DialogHeader className="flex-row items-center justify-between border-b border-white/[0.08] pb-4">
-          <DialogTitle className="text-xl font-bold text-white">Admit Patient</DialogTitle>
-          <button onClick={onClose} className="text-gray-400 transition-colors hover:text-white"><X className="h-5 w-5" /></button>
-        </DialogHeader>
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <UserPlus className="w-5 h-5 text-[#00ffdd]" />
+            Admit New Patient
+          </h2>
+          <button 
+            onClick={onClose} 
+            className="text-[#c8cce0] hover:text-white transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-        <div className="mt-6 space-y-5">
-          {/* Select Patient */}
+        <div className="space-y-5">
+          
+          {/* 1. Patient Selection Dropdown */}
           <div>
-            <label className={labelStyles}>Select Patient</label>
-            <Select value={selectedPatient} onValueChange={setSelectedPatient}>
-              <SelectTrigger className={inputStyles}>
-                <div className="flex items-center gap-2">
-                  <Search className="h-4 w-4 text-white/40" />
-                  <SelectValue placeholder="Search and select patient..." />
-                </div>
-              </SelectTrigger>
-              <SelectContent className="border-white/15 bg-[#162040]">
-                {pendingPatients.map((p) => (
-                  <SelectItem key={p.PatientID} value={String(p.PatientID)} className="text-white hover:bg-white/10 focus:bg-white/10 focus:text-white">
-                    {p.PatientName}{p.DepartmentName ? ` — ${p.DepartmentName}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <label className="block text-sm text-[#c8cce0] mb-2">Select Patient</label>
+            <select
+              value={patientId}
+              onChange={(e) => setPatientId(e.target.value)}
+              disabled={isLoading || isSubmitting}
+              className="w-full h-12 px-4 rounded-[10px] text-white text-sm outline-none transition-all disabled:opacity-50"
+              style={{ 
+                backgroundColor: "rgba(255, 255, 255, 0.08)", 
+                border: "1px solid rgba(255, 255, 255, 0.15)" 
+              }}
+            >
+              <option value="" disabled className="text-black">
+                {isLoading ? "Loading patients..." : "Select a patient to admit..."}
+              </option>
+              {pendingPatients.map((p, index) => (
+                <option 
+                  key={`pat-${p.PatientID}-${index}`} 
+                  value={p.PatientID} 
+                  className="bg-[#162040] text-white"
+                >
+                  {p.PatientName} {p.DoctorName ? `(Ref: Dr. ${p.DoctorName})` : ""}
+                </option>
+              ))}
+            </select>
+            
+            {/* Warning if no pending patients */}
+            {!isLoading && pendingPatients.length === 0 && (
+              <p className="mt-2 text-xs text-[#ffab40] flex items-center gap-1.5">
+                <AlertTriangle className="w-3 h-3" /> 
+                No patients currently flagged for admission.
+              </p>
+            )}
           </div>
 
-          {/* Bed and Date Row */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={labelStyles}>Assign Bed</label>
-              <Select value={selectedBed} onValueChange={setSelectedBed}>
-                <SelectTrigger className={inputStyles}>
-                  <SelectValue placeholder="Select available bed..." />
-                </SelectTrigger>
-                <SelectContent className="border-white/15 bg-[#162040]">
-                  {availableBeds.map((bed) => (
-                    <SelectItem key={bed.BedID} value={String(bed.BedID)} className="text-white hover:bg-white/10 focus:bg-white/10 focus:text-white">
-                      Bed #{bed.BedNumber}{bed.WardName ? ` — ${bed.WardName}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <label className={labelStyles}>Admission Date</label>
-              <input type="date" value={admissionDate} onChange={(e) => setAdmissionDate(e.target.value)} className={inputStyles} />
-            </div>
-          </div>
-
-          {/* Vitals (optional) */}
-          <div className="rounded-xl bg-white/[0.04] p-4">
-            <label className="mb-3 block text-sm text-[#00ffdd]">Record Initial Vitals (Optional)</label>
-            <div className="grid grid-cols-2 gap-3">
-              <input type="text" placeholder="BP e.g. 120/80"      value={vitals.bp}          onChange={(e) => setVitals({ ...vitals, bp: e.target.value })}          className={`${inputStyles} py-2.5 text-xs`} />
-              <input type="text" placeholder="Temp e.g. 37.2"      value={vitals.temperature} onChange={(e) => setVitals({ ...vitals, temperature: e.target.value })} className={`${inputStyles} py-2.5 text-xs`} />
-              <input type="text" placeholder="Heart Rate e.g. 72"  value={vitals.heartRate}   onChange={(e) => setVitals({ ...vitals, heartRate: e.target.value })}   className={`${inputStyles} py-2.5 text-xs`} />
-              <input type="text" placeholder="Sugar e.g. 95 mg/dL" value={vitals.bloodSugar}  onChange={(e) => setVitals({ ...vitals, bloodSugar: e.target.value })}  className={`${inputStyles} py-2.5 text-xs`} />
-            </div>
-          </div>
-
-          {/* Notes */}
+          {/* 2. Bed Selection Dropdown */}
           <div>
-            <label className={labelStyles}>Notes</label>
-            <textarea rows={2} placeholder="Any notes for this admission..." value={notes} onChange={(e) => setNotes(e.target.value)} className={`${inputStyles} resize-none`} />
+            <label className="block text-sm text-[#c8cce0] mb-2">Assign Bed</label>
+            <select
+              value={bedId}
+              onChange={(e) => setBedId(e.target.value)}
+              disabled={isLoading || isSubmitting}
+              className="w-full h-12 px-4 rounded-[10px] text-white text-sm outline-none transition-all disabled:opacity-50"
+              style={{ 
+                backgroundColor: "rgba(255, 255, 255, 0.08)", 
+                border: "1px solid rgba(255, 255, 255, 0.15)" 
+              }}
+            >
+              <option value="" disabled className="text-black">
+                {isLoading ? "Loading beds..." : "Select an available bed..."}
+              </option>
+              {availableBeds.map((b, index) => (
+                <option 
+                  key={`bed-${b.BedID}-${index}`} 
+                  value={b.BedID} 
+                  className="bg-[#162040] text-white"
+                >
+                  Bed #{b.BedNumber || b.BedID} — {b.WardName || b.ward || "General"}
+                </option>
+              ))}
+            </select>
+            
+            {/* Warning if no available beds */}
+            {!isLoading && availableBeds.length === 0 && (
+              <p className="mt-2 text-xs text-[#ffab40] flex items-center gap-1.5">
+                <AlertTriangle className="w-3 h-3" /> 
+                No available beds. Please free up a bed first.
+              </p>
+            )}
           </div>
 
           {/* Buttons */}
-          <div className="flex justify-end gap-3 pt-2">
-            <button onClick={onClose} className="rounded-[10px] border border-white/30 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/10">Cancel</button>
+          <div className="flex gap-3 pt-4">
+            <button
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="flex-1 py-3 rounded-[10px] border border-white/20 text-white font-medium hover:bg-white/10 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
             <button
               onClick={handleSubmit}
-              disabled={!selectedPatient || !selectedBed || submitting}
-              className="rounded-[10px] px-6 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
-              style={{ background: "linear-gradient(135deg, #9b6dff, #00ffdd)", boxShadow: "0 0 20px rgba(155, 109, 255, 0.3)" }}
+              disabled={!patientId || !bedId || isSubmitting}
+              className="flex-1 py-3 rounded-[10px] font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
+              style={{ 
+                background: "linear-gradient(135deg, #9b6dff, #00ffdd)", 
+                boxShadow: "0 0 20px rgba(155, 109, 255, 0.3)" 
+              }}
             >
-              {submitting ? "Admitting…" : "Confirm Admission"}
+              {isSubmitting ? "Admitting..." : "Admit Patient"}
             </button>
           </div>
+
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </div>
   )
 }

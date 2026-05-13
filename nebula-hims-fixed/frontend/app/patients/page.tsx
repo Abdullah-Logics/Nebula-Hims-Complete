@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Plus, Search, RotateCcw } from "lucide-react"
 import { FloatingParticles } from "@/components/floating-particles"
-import { NebulaNavbar } from "@/components/nebula-navbar"
+import { Navbar } from "@/components/nebula-navbar"
 import { StatCards } from "@/components/stat-cards"
 import { PatientsTable } from "@/components/patients-table"
 import { ECGDecoration } from "@/components/ecg-decoration"
@@ -52,7 +52,7 @@ export default function PatientsPage() {
       <FloatingParticles />
 
       <div className="relative z-10 flex min-h-screen flex-col">
-        <NebulaNavbar />
+        <Navbar />
 
         <main className="flex-1 px-8 py-6">
           <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

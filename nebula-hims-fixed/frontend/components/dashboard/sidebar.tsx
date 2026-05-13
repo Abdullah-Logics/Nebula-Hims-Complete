@@ -46,10 +46,10 @@ export function Sidebar() {
   const hour = new Date().getHours()
   const greeting = hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening"
 
-  // NEW: Filter links so Doctors cannot see restricted modules
+  // ✅ UPDATED: Filter links so Doctors cannot see restricted modules, including Beds!
   const allowedLinks = navLinks.filter(link => {
     if (role === "Doctor") {
-      return !["Employees", "Medicines"].includes(link.label)
+      return !["Employees", "Medicines", "Beds"].includes(link.label)
     }
     return true
   })

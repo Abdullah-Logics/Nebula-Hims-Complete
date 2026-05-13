@@ -16,6 +16,8 @@ interface ViewDetailsModalProps {
   onClose: () => void
   medicine: Medicine | null
   onRestock: (medicine: Medicine) => void
+  /** Pass the full list to compute a meaningful stock-level scale */
+  allMedicines?: Medicine[]
 }
 
 interface PrescriptionRecord {
@@ -54,13 +56,14 @@ export function ViewDetailsModal({
   onClose,
   medicine,
   onRestock,
+  allMedicines = [],
 }: ViewDetailsModalProps) {
   const [prescriptionData, setPrescriptionData] = useState<PrescriptionRecord[]>([])
 
   useEffect(() => {
     if (!isOpen || !medicine) return
     api.prescriptions.getAll().then((data) => {
-      const all = data as (PrescriptionRecord & { MedicineName?: string })[]
+      const all = data as PrescriptionRecord[]
       const filtered = all
         .filter((p) => p.MedicineName?.toLowerCase() === medicine.name.toLowerCase())
         .slice(0, 5)
@@ -70,7 +73,12 @@ export function ViewDetailsModal({
 
   if (!medicine) return null
 
-  const maxStock = 400
+  // ✅ maxStock = highest (currentStock + sales) across all medicines — no magic number
+  const maxStock =
+    allMedicines.length > 0
+      ? Math.max(...allMedicines.map((m) => m.currentStock + m.sales), medicine.currentStock)
+      : Math.max(medicine.currentStock + medicine.sales, medicine.currentStock, 1)
+
   const stockPercentage = Math.min((medicine.currentStock / maxStock) * 100, 100)
   const stockColor =
     medicine.currentStock === 0
@@ -83,15 +91,11 @@ export function ViewDetailsModal({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent
         className="max-w-[600px] border-white/15 bg-[#0f1e4a] p-9 backdrop-blur-[20px]"
-        style={{
-          boxShadow: "0 8px 32px rgba(0, 255, 221, 0.15)",
-        }}
+        style={{ boxShadow: "0 8px 32px rgba(0, 255, 221, 0.15)" }}
         showCloseButton={false}
       >
         <DialogHeader className="flex flex-row items-center justify-between">
-          <DialogTitle className="text-xl font-bold text-white">
-            Medicine Profile
-          </DialogTitle>
+          <DialogTitle className="text-xl font-bold text-white">Medicine Profile</DialogTitle>
           <button
             onClick={onClose}
             className="rounded-lg p-1 text-[#c8cce0] transition-colors hover:bg-white/10 hover:text-white"
@@ -121,10 +125,10 @@ export function ViewDetailsModal({
               </h4>
               <div className="space-y-3">
                 {[
-                  { label: "Medicine ID", value: medicine.id },
+                  { label: "Medicine ID",   value: medicine.id },
                   { label: "Medicine Name", value: medicine.name },
-                  { label: "Formula", value: medicine.formula },
-                  { label: "Unit Price", value: `Rs. ${medicine.unitPrice}` },
+                  { label: "Formula",       value: medicine.formula },
+                  { label: "Unit Price",    value: `Rs. ${medicine.unitPrice}` },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -145,11 +149,9 @@ export function ViewDetailsModal({
               <div className="space-y-3">
                 <div className="flex items-center justify-between border-b border-white/[0.05] pb-2">
                   <span className="text-xs text-[#c8cce0]">Current Stock</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-white">
-                      {medicine.currentStock} units
-                    </span>
-                  </div>
+                  <span className="text-xs font-medium text-white">
+                    {medicine.currentStock} units
+                  </span>
                 </div>
                 <div className="flex items-center justify-between border-b border-white/[0.05] pb-2">
                   <span className="text-xs text-[#c8cce0]">Total Sales</span>
@@ -171,14 +173,14 @@ export function ViewDetailsModal({
 
           {/* Stock Level Bar */}
           <div>
-            <p className="mb-2 text-xs text-[#c8cce0]">Stock Level</p>
+            <p className="mb-2 text-xs text-[#c8cce0]">
+              Stock Level{" "}
+              <span className="text-white/30">(relative to inventory maximum)</span>
+            </p>
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
               <div
                 className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: `${stockPercentage}%`,
-                  backgroundColor: stockColor,
-                }}
+                style={{ width: `${stockPercentage}%`, backgroundColor: stockColor }}
               />
             </div>
             <p className="mt-1 text-xs text-[#c8cce0]">
@@ -192,18 +194,23 @@ export function ViewDetailsModal({
               Prescription Usage
             </h4>
             {prescriptionData.length === 0 ? (
-              <p className="text-xs text-[#c8cce0]/60 italic">No prescriptions found for this medicine.</p>
+              <p className="text-xs italic text-[#c8cce0]/60">
+                No prescriptions found for this medicine.
+              </p>
             ) : (
               <div className="grid grid-cols-3 gap-3">
                 {prescriptionData.map((item, index) => (
-                  <div
-                    key={index}
-                    className="rounded-[10px] bg-white/[0.04] p-3"
-                  >
+                  <div key={index} className="rounded-[10px] bg-white/[0.04] p-3">
                     <p className="text-sm font-medium text-white">{item.PatientName || "—"}</p>
                     <p className="mt-1 text-xs text-[#00ffdd]">{item.DoctorName || "—"}</p>
                     <p className="mt-2 text-xs text-[#c8cce0]">
-                      {item.Date ? new Date(item.Date).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+                      {item.Date
+                        ? new Date(item.Date).toLocaleDateString("en-PK", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })
+                        : "—"}
                     </p>
                     <p className="text-xs text-[#c8cce0]">{item.Disease || "—"}</p>
                     <p className="text-xs text-[#c8cce0]">{item.Dose || "—"}</p>
@@ -222,10 +229,7 @@ export function ViewDetailsModal({
               Close
             </button>
             <button
-              onClick={() => {
-                onRestock(medicine)
-                onClose()
-              }}
+              onClick={() => { onRestock(medicine); onClose() }}
               className="rounded-[10px] bg-[#00e676] px-5 py-2.5 text-sm font-bold text-[#0f1e4a] transition-all hover:bg-[#00e676]/90"
             >
               Restock Now

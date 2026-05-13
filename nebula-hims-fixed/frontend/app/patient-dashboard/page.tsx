@@ -15,6 +15,10 @@ import { Navbar } from "@/components/patient-portal/navbar"
 import { VitalsCard } from "@/components/patient-portal/vitals-card"
 import { AppointmentModal } from "@/components/patient-portal/appointment-modal"
 
+// ✅ ADDED: Particles and ECG Decoration for a beautiful glassmorphism background!
+import { FloatingParticles } from "@/components/nebula/floating-particles"
+import { EcgDecoration as ECGDecoration } from "@/components/nebula/ecg-decoration"
+
 function PatientDashboardContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -76,7 +80,12 @@ function PatientDashboardContent() {
   }
 
   return (
-    <div className="flex h-screen bg-[#0f1e4a] overflow-hidden">
+    <div className="relative flex h-screen bg-[#0f1e4a] overflow-hidden">
+      
+      {/* ✅ The Background Particles - Covering the entire screen behind everything! */}
+      <div className="absolute inset-0 z-0 pointer-events-none">
+        <FloatingParticles />
+      </div>
 
       {/* Sidebar */}
       <div className="w-[260px] flex-shrink-0 z-20">
@@ -87,8 +96,8 @@ function PatientDashboardContent() {
       <div className="flex-1 flex flex-col relative z-10 overflow-y-auto">
         <Navbar />
 
-        <main className="flex-1 p-8">
-          <div className="mx-auto max-w-7xl space-y-8">
+        <main className="flex-1 p-6 lg:p-8">
+          <div className="mx-auto max-w-[1400px] space-y-8 relative z-10 pb-12">
 
             <WelcomeBanner user={user} />
 
@@ -135,7 +144,7 @@ function PatientDashboardContent() {
 
             {/* TAB: PRESCRIPTIONS */}
             {tab === "prescriptions" && (
-              <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-8 text-center py-20 backdrop-blur-md">
+              <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-8 text-center py-20 backdrop-blur-md shadow-2xl">
                 <h2 className="text-xl text-[#c8cce0]">Prescriptions Module Coming Soon</h2>
               </div>
             )}
@@ -149,11 +158,16 @@ function PatientDashboardContent() {
 
             {/* TAB: BILLING & SETTINGS */}
             {(tab === "billing" || tab === "settings") && (
-              <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-8 text-center py-20 backdrop-blur-md">
+              <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-8 text-center py-20 backdrop-blur-md shadow-2xl">
                 <h2 className="text-xl text-[#c8cce0] capitalize">{tab} Module Coming Soon</h2>
               </div>
             )}
 
+          </div>
+          
+          {/* ✅ ECG Decoration gently fading in at the very bottom of the page */}
+          <div className="relative mt-12 opacity-80 pointer-events-none">
+            <ECGDecoration />
           </div>
         </main>
       </div>

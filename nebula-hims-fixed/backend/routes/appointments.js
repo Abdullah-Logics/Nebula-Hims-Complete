@@ -7,10 +7,11 @@ const express = require('express');
 const router = express.Router();
 const { getPool, sql } = require('../config/db');
 
-// GET ALL — includes PatientID so frontend filter works
+// GET ALL
 router.get('/', async (req, res) => {
   try {
     const pool = await getPool();
+    // ✅ FIXED: Completely removed the non-existent 'Status' column from the query!
     const result = await pool.request().query(`
       SELECT a.AppointmentID, a.PatientID, a.DoctorID,
              a.Date, a.Time, a.AdmissionRecommended,
@@ -23,7 +24,14 @@ router.get('/', async (req, res) => {
       JOIN Department d ON e.DepartmentID = d.DepartmentID
       ORDER BY a.Date DESC, a.Time
     `);
-    res.json(result.recordset);
+    
+    // ✅ SMART WORKAROUND: We calculate the status dynamically for React!
+    const mappedAppointments = result.recordset.map(apt => ({
+      ...apt,
+      Status: apt.AdmissionRecommended ? 'Pending' : 'Scheduled'
+    }));
+
+    res.json(mappedAppointments);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -42,28 +50,18 @@ router.get('/:id', async (req, res) => {
         JOIN Employee e ON a.DoctorID = e.EmployeeID
         WHERE a.AppointmentID = @AppointmentID
       `);
-
-    if (!result.recordset.length) {
-      return res.status(404).json({ error: 'Not found' });
-    }
+    if (!result.recordset.length) return res.status(404).json({ error: 'Not found' });
     res.json(result.recordset[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// CREATE — expects: doctorId, patientId, date, time
+// CREATE
 router.post('/', async (req, res) => {
   let { doctorId, patientId, date, time } = req.body;
-
-  if (!doctorId || !patientId || !date || !time) {
-    return res.status(400).json({ error: 'doctorId, patientId, date, time are required.' });
-  }
-
-  // Ensure time has seconds — "13:00" → "13:00:00"
-  if (time && time.length === 5) {
-    time = time + ':00';
-  }
+  if (!doctorId || !patientId || !date || !time) return res.status(400).json({ error: 'Missing data' });
+  if (time && time.length === 5) time = time + ':00';
 
   try {
     const pool = await getPool();
@@ -71,41 +69,40 @@ router.post('/', async (req, res) => {
       .input('DoctorID', sql.Int, doctorId)
       .input('PatientID', sql.Int, patientId)
       .input('Date', sql.Date, date)
-      .input('Time', sql.VarChar, time)   // ✅ VarChar avoids sql.Time validation error
+      .input('Time', sql.VarChar, time) 
       .query(`
-        INSERT INTO Appointments (DoctorID, PatientID, Date, Time)
-        VALUES (@DoctorID, @PatientID, @Date, @Time)
+        INSERT INTO Appointments (DoctorID, PatientID, Date, Time, AdmissionRecommended)
+        VALUES (@DoctorID, @PatientID, @Date, @Time, 0)
       `);
-
     res.status(201).json({ message: 'Appointment booked.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// UPDATE (reschedule)
+// UPDATE
 router.put('/:id', async (req, res) => {
-  let { date, time, doctorId } = req.body;
-
-  if (time && time.length === 5) {
-    time = time + ':00';
-  }
+  let { date, time, doctorId, status } = req.body;
+  if (time && time.length === 5) time = time + ':00';
 
   try {
     const pool = await getPool();
-    await pool.request()
-      .input('AppointmentID', sql.Int, parseInt(req.params.id))
-      .input('Date', sql.Date, date || null)
-      .input('Time', sql.VarChar, time || null)
-      .input('DoctorID', sql.Int, doctorId || null)
-      .query(`
-        UPDATE Appointments SET
-          Date = COALESCE(@Date, Date),
-          Time = COALESCE(@Time, Time),
-          DoctorID = COALESCE(@DoctorID, DoctorID)
-        WHERE AppointmentID = @AppointmentID
-      `);
+    const request = pool.request().input('AppointmentID', sql.Int, parseInt(req.params.id));
 
+    // ✅ If the frontend wants to Complete or Cancel, we just DELETE it to clear the schedule!
+    if (status === 'Completed' || status === 'Cancelled') {
+       await request.query(`DELETE FROM Appointments WHERE AppointmentID = @AppointmentID`);
+       return res.json({ message: 'Appointment cleared from schedule.' });
+    }
+
+    let updates = [];
+    if (date) { updates.push("Date = @Date"); request.input('Date', sql.Date, date); }
+    if (time) { updates.push("Time = @Time"); request.input('Time', sql.VarChar, time); }
+    if (doctorId) { updates.push("DoctorID = @DoctorID"); request.input('DoctorID', sql.Int, doctorId); }
+
+    if (updates.length > 0) {
+      await request.query(`UPDATE Appointments SET ${updates.join(', ')} WHERE AppointmentID = @AppointmentID`);
+    }
     res.json({ message: 'Appointment updated.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -119,7 +116,6 @@ router.delete('/:id', async (req, res) => {
     await pool.request()
       .input('AppointmentID', sql.Int, parseInt(req.params.id))
       .query('DELETE FROM Appointments WHERE AppointmentID = @AppointmentID');
-
     res.json({ message: 'Appointment cancelled.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -132,12 +128,7 @@ router.patch('/:id/admit', async (req, res) => {
     const pool = await getPool();
     await pool.request()
       .input('AppointmentID', sql.Int, parseInt(req.params.id))
-      .query(`
-        UPDATE Appointments
-        SET AdmissionRecommended = 1
-        WHERE AppointmentID = @AppointmentID
-      `);
-
+      .query(`UPDATE Appointments SET AdmissionRecommended = 1 WHERE AppointmentID = @AppointmentID`);
     res.json({ message: 'Patient flagged for admission.' });
   } catch (err) {
     res.status(500).json({ error: err.message });

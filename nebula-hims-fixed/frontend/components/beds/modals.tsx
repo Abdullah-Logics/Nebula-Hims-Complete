@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import {
   X,
   Info,
@@ -12,6 +12,7 @@ import {
   Droplets,
 } from "lucide-react"
 import type { Bed } from "./types"
+import api from "@/lib/api"
 
 // Add New Bed Modal
 interface AddBedModalProps {
@@ -399,8 +400,7 @@ export function EditAssignmentModal({
 
   if (!isOpen || !bed) return null
 
-  const showWarning =
-    bed.status === "occupied" && status === "available"
+  const showWarning = bed.status === "occupied" && status === "available"
 
   const handleSubmit = () => {
     onSave({
@@ -675,12 +675,12 @@ export function DeleteModal({ isOpen, bed, onClose, onDelete }: DeleteModalProps
   )
 }
 
-// Assign Patient Modal (Simple)
+// ─── Assign Patient Modal (Dynamic) ──────────────────────────────────────────
 interface AssignPatientModalProps {
   isOpen: boolean
   bed: Bed | null
   onClose: () => void
-  onAssign: (patientName: string) => void
+  onAssign: (patientId: string | number, patientName: string) => void 
 }
 
 export function AssignPatientModal({
@@ -689,85 +689,75 @@ export function AssignPatientModal({
   onClose,
   onAssign,
 }: AssignPatientModalProps) {
-  const [patientName, setPatientName] = useState("")
+  const [selectedPatientId, setSelectedPatientId] = useState("")
+  const [pendingPatients, setPendingPatients] = useState<any[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+
+  // Fetch flagged patients when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setIsLoading(true)
+      api.admissions.getPending()
+        .then((data: any) => setPendingPatients(data || []))
+        .catch((err) => console.error("Failed to fetch:", err))
+        .finally(() => setIsLoading(false))
+    } else {
+      setSelectedPatientId("")
+    }
+  }, [isOpen])
 
   if (!isOpen || !bed) return null
 
   const handleSubmit = () => {
-    if (patientName.trim()) {
-      onAssign(patientName.trim())
-      setPatientName("")
+    if (selectedPatientId) {
+      const patient = pendingPatients.find((p) => String(p.PatientID) === selectedPatientId)
+      onAssign(selectedPatientId, patient?.PatientName || "Unknown Patient")
+      setSelectedPatientId("")
       onClose()
     }
   }
 
   return (
-    <div
-      className="fixed inset-0 flex items-center justify-center z-50"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.7)" }}
-    >
-      <div
-        className="w-[450px] max-w-[90vw] rounded-[20px] p-9"
-        style={{
-          backgroundColor: "#0f1e4a",
-          border: "1px solid rgba(255, 255, 255, 0.15)",
-          backdropFilter: "blur(20px)",
-          boxShadow: "0 0 40px rgba(0, 230, 118, 0.15)",
-        }}
-      >
+    <div className="fixed inset-0 flex items-center justify-center z-50" style={{ backgroundColor: "rgba(0, 0, 0, 0.7)" }}>
+      <div className="w-[480px] max-w-[90vw] rounded-[20px] p-9" style={{ backgroundColor: "#0f1e4a", border: "1px solid rgba(255, 255, 255, 0.15)", backdropFilter: "blur(20px)", boxShadow: "0 0 40px rgba(0, 230, 118, 0.15)" }}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-white font-bold text-xl">Assign Patient</h2>
-          <button
-            onClick={onClose}
-            className="text-[#c8cce0] hover:text-white transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <button onClick={onClose} className="text-[#c8cce0] hover:text-white transition-colors"><X className="w-5 h-5" /></button>
         </div>
 
-        <div
-          className="p-4 rounded-xl mb-6"
-          style={{ backgroundColor: "rgba(0, 230, 118, 0.10)" }}
-        >
-          <span className="text-[#00e676] font-medium">
-            Assigning to Bed #{bed.bedNumber}
-          </span>
+        <div className="p-4 rounded-xl mb-6" style={{ backgroundColor: "rgba(0, 230, 118, 0.10)" }}>
+          <span className="text-[#00e676] font-medium">Assigning to Bed #{bed.bedNumber}</span>
         </div>
 
         <div className="mb-6">
-          <label className="block text-[#c8cce0] text-sm mb-2">
-            Patient Name
-          </label>
-          <input
-            type="text"
-            value={patientName}
-            onChange={(e) => setPatientName(e.target.value)}
-            placeholder="Enter patient name..."
-            className="w-full px-4 py-3 rounded-[10px] text-white text-sm outline-none placeholder:text-[#c8cce0]/50"
-            style={{
-              backgroundColor: "rgba(255, 255, 255, 0.08)",
-              border: "1px solid rgba(255, 255, 255, 0.15)",
-            }}
-          />
+          <label className="block text-[#c8cce0] text-sm mb-2">Select Flagged Patient</label>
+          <select
+            value={selectedPatientId}
+            onChange={(e) => setSelectedPatientId(e.target.value)}
+            disabled={isLoading}
+            className="w-full px-4 py-3 rounded-[10px] text-white text-sm outline-none transition-all disabled:opacity-50"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.08)", border: "1px solid rgba(255, 255, 255, 0.15)" }}
+          >
+            <option value="" disabled className="text-black">
+              {isLoading ? "Loading patients..." : "Select a patient to admit..."}
+            </option>
+            {pendingPatients.map((patient, index) => (
+              <option key={`${patient.PatientID}-${index}`} value={patient.PatientID} className="bg-[#162040] text-white">
+                {patient.PatientName} {patient.DoctorName ? `(Flagged by: Dr. ${patient.DoctorName})` : ""}
+              </option>
+            ))}
+          </select>
+          
+          {!isLoading && pendingPatients.length === 0 && (
+            <p className="mt-3 text-xs text-[#ffab40] flex items-center gap-1.5">
+              <AlertTriangle className="w-3 h-3" /> No pending patients flagged for admission.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            onClick={onClose}
-            className="flex-1 py-3 rounded-[10px] text-white font-medium transition-colors hover:bg-white/10"
-            style={{ border: "1px solid rgba(255, 255, 255, 0.2)" }}
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSubmit}
-            disabled={!patientName.trim()}
-            className="flex-1 py-3 rounded-[10px] text-white font-bold transition-all hover:opacity-90 disabled:opacity-50"
-            style={{
-              background: "linear-gradient(135deg, #9b6dff, #00ffdd)",
-              boxShadow: "0 0 20px rgba(155, 109, 255, 0.3)",
-            }}
-          >
+          <button onClick={onClose} className="flex-1 py-3 rounded-[10px] text-white font-medium transition-colors hover:bg-white/10" style={{ border: "1px solid rgba(255, 255, 255, 0.2)" }}>Cancel</button>
+          <button onClick={handleSubmit} disabled={!selectedPatientId} className="flex-1 py-3 rounded-[10px] text-white font-bold transition-all hover:opacity-90 disabled:opacity-50" style={{ background: "linear-gradient(135deg, #9b6dff, #00ffdd)", boxShadow: "0 0 20px rgba(155, 109, 255, 0.3)" }}>
             Assign Patient
           </button>
         </div>

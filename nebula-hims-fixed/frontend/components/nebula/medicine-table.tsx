@@ -1,6 +1,6 @@
 "use client"
 
-import { Eye, Pencil, PlusCircle, Trash2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, Eye, Pencil, PlusCircle, Trash2 } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { Medicine } from "@/lib/medicine-data"
 
@@ -40,6 +40,27 @@ function StockPill({ stock }: { stock: number }) {
   )
 }
 
+/**
+ * Builds the page-number array to display, with ellipsis, for any totalPages.
+ * E.g. totalPages=10, current=5  →  [1, "…", 4, 5, 6, "…", 10]
+ */
+function buildPageRange(current: number, total: number): (number | "…")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+
+  const pages: (number | "…")[] = []
+  const addPage = (p: number) => {
+    if (!pages.includes(p)) pages.push(p)
+  }
+
+  addPage(1)
+  if (current > 3) pages.push("…")
+  for (let p = Math.max(2, current - 1); p <= Math.min(total - 1, current + 1); p++) addPage(p)
+  if (current < total - 2) pages.push("…")
+  addPage(total)
+
+  return pages
+}
+
 export function MedicineTable({
   medicines,
   selectedMedicine,
@@ -57,6 +78,8 @@ export function MedicineTable({
   const startIndex = (currentPage - 1) * itemsPerPage
   const endIndex = Math.min(startIndex + itemsPerPage, totalCount)
 
+  const pageRange = buildPageRange(currentPage, totalPages)
+
   return (
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05]">
       {/* Header */}
@@ -70,170 +93,175 @@ export function MedicineTable({
         <table className="w-full">
           <thead>
             <tr className="bg-white/10">
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Medicine ID
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Medicine Name
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Formula / Type
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Unit Price
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Current Stock
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Sales
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Stock Value
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
-                Actions
-              </th>
+              {[
+                "Medicine ID",
+                "Medicine Name",
+                "Formula / Type",
+                "Unit Price",
+                "Current Stock",
+                "Sales",
+                "Stock Value",
+                "Actions",
+              ].map((h) => (
+                <th
+                  key={h}
+                  className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-[#00ffdd]"
+                >
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {medicines.map((medicine) => {
-              const isSelected = selectedMedicine?.id === medicine.id
-              return (
-                <tr
-                  key={medicine.id}
-                  onClick={() => onSelectMedicine(medicine)}
-                  className={`cursor-pointer border-b border-white/[0.05] transition-colors hover:bg-white/[0.04] ${
-                    isSelected ? "border-l-[3px] border-l-[#9b6dff] bg-[rgba(155,109,255,0.10)]" : ""
-                  }`}
-                >
-                  <td className="whitespace-nowrap px-6 py-4 text-sm text-[#c8cce0]">
-                    {medicine.id}
-                  </td>
-                  <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-white">
-                    {medicine.name}
-                  </td>
-                  <td className="whitespace-nowrap px-6 py-4 text-sm text-[#c8cce0]">
-                    {medicine.formula}
-                  </td>
-                  <td className="whitespace-nowrap px-6 py-4 text-sm text-white">
-                    Rs. {medicine.unitPrice}
-                  </td>
-                  <td className="whitespace-nowrap px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-white">{medicine.currentStock} units</span>
-                      <StockPill stock={medicine.currentStock} />
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-6 py-4 text-sm text-[#c8cce0]">
-                    {medicine.sales} sold
-                  </td>
-                  <td className="whitespace-nowrap px-6 py-4 text-sm text-white">
-                    Rs. {medicine.stockValue.toLocaleString()}
-                  </td>
-                  <td className="whitespace-nowrap px-6 py-4">
-                    <div className="flex items-center gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onViewDetails(medicine)
-                            }}
-                            className="rounded-lg p-2 text-[#00ffdd] transition-colors hover:bg-white/10"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>View Details</TooltipContent>
-                      </Tooltip>
+            {medicines.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-6 py-10 text-center text-sm text-[#c8cce0]">
+                  No medicines found.
+                </td>
+              </tr>
+            ) : (
+              medicines.map((medicine) => {
+                const isSelected = selectedMedicine?.id === medicine.id
+                return (
+                  <tr
+                    key={medicine.id}
+                    onClick={() => onSelectMedicine(medicine)}
+                    className={`cursor-pointer border-b border-white/[0.05] transition-colors hover:bg-white/[0.04] ${
+                      isSelected ? "border-l-[3px] border-l-[#9b6dff] bg-[rgba(155,109,255,0.10)]" : ""
+                    }`}
+                  >
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-[#c8cce0]">
+                      {medicine.id}
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-white">
+                      {medicine.name}
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-[#c8cce0]">
+                      {medicine.formula}
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-white">
+                      Rs. {medicine.unitPrice}
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-white">{medicine.currentStock} units</span>
+                        <StockPill stock={medicine.currentStock} />
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-[#c8cce0]">
+                      {medicine.sales} sold
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-white">
+                      Rs. {medicine.stockValue.toLocaleString()}
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4">
+                      <div className="flex items-center gap-1">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); onViewDetails(medicine) }}
+                              className="rounded-lg p-2 text-[#00ffdd] transition-colors hover:bg-white/10"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>View Details</TooltipContent>
+                        </Tooltip>
 
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onEdit(medicine)
-                            }}
-                            className="rounded-lg p-2 text-[#ffab40] transition-colors hover:bg-white/10"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Edit Medicine</TooltipContent>
-                      </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); onEdit(medicine) }}
+                              className="rounded-lg p-2 text-[#ffab40] transition-colors hover:bg-white/10"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Edit Medicine</TooltipContent>
+                        </Tooltip>
 
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onRestock(medicine)
-                            }}
-                            className="rounded-lg p-2 text-[#00e676] transition-colors hover:bg-white/10"
-                          >
-                            <PlusCircle className="h-4 w-4" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Restock</TooltipContent>
-                      </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); onRestock(medicine) }}
+                              className="rounded-lg p-2 text-[#00e676] transition-colors hover:bg-white/10"
+                            >
+                              <PlusCircle className="h-4 w-4" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Restock</TooltipContent>
+                        </Tooltip>
 
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onDelete(medicine)
-                            }}
-                            className="rounded-lg p-2 text-[#ff6b8a] transition-colors hover:bg-white/10"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Delete</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </td>
-                </tr>
-              )
-            })}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); onDelete(medicine) }}
+                              className="rounded-lg p-2 text-[#ff6b8a] transition-colors hover:bg-white/10"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Delete</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })
+            )}
           </tbody>
         </table>
       </div>
 
-      {/* Pagination */}
+      {/* Pagination — fully dynamic with smart ellipsis */}
       <div className="flex items-center justify-between border-t border-white/10 px-6 py-4">
         <span className="text-sm text-[#c8cce0]">
-          Showing {startIndex + 1}-{endIndex} of {totalCount} medicines
+          {totalCount === 0
+            ? "No medicines"
+            : `Showing ${startIndex + 1}–${endIndex} of ${totalCount} medicines`}
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <button
             onClick={() => onPageChange(currentPage - 1)}
             disabled={currentPage === 1}
-            className="rounded-lg px-3 py-1.5 text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50"
+            className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-40"
           >
-            Previous
+            <ChevronLeft className="h-4 w-4" />
+            Prev
           </button>
-          {Array.from({ length: Math.min(totalPages, 3) }, (_, i) => i + 1).map((page) => (
-            <button
-              key={page}
-              onClick={() => onPageChange(page)}
-              className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
-                currentPage === page
-                  ? "bg-gradient-to-r from-[#9b6dff] to-[#00ffdd] font-bold text-white"
-                  : "text-white hover:bg-white/10"
-              }`}
-            >
-              {page}
-            </button>
-          ))}
-          {totalPages > 3 && <span className="text-[#c8cce0]">...</span>}
+
+          {pageRange.map((p, idx) =>
+            p === "…" ? (
+              <span key={`ellipsis-${idx}`} className="px-2 text-[#c8cce0]">
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                onClick={() => onPageChange(p)}
+                className="rounded-lg px-3 py-1.5 text-sm transition-colors"
+                style={{
+                  background:
+                    currentPage === p
+                      ? "linear-gradient(135deg, #9b6dff, #00ffdd)"
+                      : "transparent",
+                  color: currentPage === p ? "#0f1e4a" : "white",
+                  fontWeight: currentPage === p ? 700 : 400,
+                  border: currentPage === p ? "none" : "1px solid rgba(255,255,255,0.15)",
+                }}
+              >
+                {p}
+              </button>
+            )
+          )}
+
           <button
             onClick={() => onPageChange(currentPage + 1)}
-            disabled={currentPage === totalPages}
-            className="rounded-lg px-3 py-1.5 text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-50"
+            disabled={currentPage === totalPages || totalPages === 0}
+            className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm text-white transition-colors hover:bg-white/10 disabled:opacity-40"
           >
             Next
+            <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>

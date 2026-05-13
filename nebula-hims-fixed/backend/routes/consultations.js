@@ -87,8 +87,10 @@ router.post('/', async (req, res) => {
       .input('Time', sql.VarChar, time)  // ✅ VarChar avoids sql.Time validation error
       .query(`
         INSERT INTO Consultation (DoctorID, PatientID, Note, PrescriptionID, Date, Time)
-        OUTPUT INSERTED.ConsultationID
-        VALUES (@DoctorID, @PatientID, @Note, @PrescriptionID, @Date, @Time)
+        VALUES (@DoctorID, @PatientID, @Note, @PrescriptionID, @Date, @Time);
+        
+        -- ✅ Replaced OUTPUT clause with SCOPE_IDENTITY() to avoid trigger errors
+        SELECT SCOPE_IDENTITY() AS ConsultationID;
       `);
 
     // ✅ Return the new ConsultationID so frontend can link prescriptions to it

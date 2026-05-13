@@ -4,8 +4,8 @@
  * All frontend API calls go through here.
  * Automatically attaches the JWT token from localStorage.
  * Usage:
- *   import api from '@/lib/api'
- *   const patients = await api.patients.getAll()
+ * import api from '@/lib/api'
+ * const patients = await api.patients.getAll()
  */
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -27,9 +27,11 @@ async function request<T>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
+  // ✅ ADDED: cache: 'no-store' forces Next.js to fetch fresh data every time
   const response = await fetch(`${BASE_URL}${endpoint}`, {
     ...options,
     headers,
+    cache: 'no-store' as RequestCache, 
   });
 
   if (!response.ok) {
@@ -76,10 +78,12 @@ const employees = {
   getById: (id: number) => request<unknown>(`/employees/${id}`),
   create: (data: Record<string, unknown>) =>
     request<{ message: string }>('/employees', { method: 'POST', body: JSON.stringify(data) }),
+  // NEW: Added update route
+  update: (id: number, data: Record<string, unknown>) =>
+    request<{ message: string }>(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: number) =>
     request<{ message: string }>(`/employees/${id}`, { method: 'DELETE' }),
 };
-
 // ─── Departments ──────────────────────────────────────────────────────────────
 
 const departments = {

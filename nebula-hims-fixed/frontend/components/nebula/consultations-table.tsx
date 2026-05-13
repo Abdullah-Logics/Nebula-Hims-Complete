@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useAuth } from "@/context/auth-context"
 import { Search, Eye, Pencil, Trash2, ChevronLeft, ChevronRight } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -39,20 +40,28 @@ export function ConsultationsTable({
   onDateFilterChange,
 }: ConsultationsTableProps) {
   
+  // ✅ ADDED DYNAMIC PAGINATION STATE
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 6
+
   // ─── RBAC Implementation ────────────────────────────────────────────────────────
   const { user } = useAuth()
   const role = (user?.Role || "Patient") as string
   const employeeName = user?.EmployeeName || ""
   
-  // Determine action permissions based on role
   const canEdit = ["Admin", "Doctor", "Nurse"].includes(role)
   const canDelete = ["Admin", "Doctor"].includes(role)
 
-  // FILTER: If the user is a doctor, only show their own consultations.
-  // Otherwise, show all.
   const visibleConsultations = role === "Doctor" 
     ? consultations.filter((c) => c.doctorName === employeeName)
     : consultations
+
+  // ✅ DYNAMIC MATH
+  const totalPages = Math.max(1, Math.ceil(visibleConsultations.length / itemsPerPage))
+  const paginatedConsultations = visibleConsultations.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  )
 
   return (
     <div
@@ -72,7 +81,7 @@ export function ConsultationsTable({
               type="text"
               placeholder="Search by patient, doctor, disease..."
               value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
+              onChange={(e) => { onSearchChange(e.target.value); setCurrentPage(1); }}
               className="pl-9 pr-4 py-2 rounded-lg text-sm text-white placeholder:text-white/40 outline-none w-72"
               style={{
                 backgroundColor: "rgba(255, 255, 255, 0.08)",
@@ -82,7 +91,7 @@ export function ConsultationsTable({
           </div>
           <select
             value={dateFilter}
-            onChange={(e) => onDateFilterChange(e.target.value)}
+            onChange={(e) => { onDateFilterChange(e.target.value); setCurrentPage(1); }}
             className="px-4 py-2 rounded-lg text-sm text-white outline-none cursor-pointer"
             style={{
               backgroundColor: "rgba(255, 255, 255, 0.08)",
@@ -125,8 +134,8 @@ export function ConsultationsTable({
             </tr>
           </thead>
           <tbody>
-            {/* Map over the filtered array instead of all consultations */}
-            {visibleConsultations.map((consultation) => {
+            {/* ✅ ONLY RENDER THE PAGINATED ITEMS */}
+            {paginatedConsultations.map((consultation) => {
               const isSelected = selectedId === consultation.id
               return (
                 <tr
@@ -183,7 +192,6 @@ export function ConsultationsTable({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      {/* View Action (Available to everyone who can see the row) */}
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -199,7 +207,6 @@ export function ConsultationsTable({
                         <TooltipContent>View Full Consultation</TooltipContent>
                       </Tooltip>
                       
-                      {/* RBAC: Only authorized roles can Edit */}
                       {canEdit && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -217,7 +224,6 @@ export function ConsultationsTable({
                         </Tooltip>
                       )}
 
-                      {/* RBAC: Only Admin/Doctor can Delete */}
                       {canDelete && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -240,7 +246,6 @@ export function ConsultationsTable({
               )
             })}
             
-            {/* Empty State */}
             {visibleConsultations.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-[#c8cce0] text-sm">
@@ -252,26 +257,32 @@ export function ConsultationsTable({
         </table>
       </div>
 
-      {/* Pagination */}
+      {/* ✅ FULLY DYNAMIC PAGINATION CONTROLS */}
       <div className="flex items-center justify-between p-4 border-t border-white/5">
         <p className="text-sm text-[#c8cce0]">
-          Showing {visibleConsultations.length > 0 ? 1 : 0}-{Math.min(6, visibleConsultations.length)} of {visibleConsultations.length} consultations
+          Showing {paginatedConsultations.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}-{Math.min(currentPage * itemsPerPage, visibleConsultations.length)} of {visibleConsultations.length} consultations
         </p>
         <div className="flex items-center gap-2">
-          <button className="px-3 py-1.5 text-sm text-[#c8cce0] hover:text-white transition-colors flex items-center gap-1">
+          <button 
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            className="px-3 py-1.5 text-sm text-[#c8cce0] hover:text-white transition-colors flex items-center gap-1 disabled:opacity-50"
+          >
             <ChevronLeft className="w-4 h-4" />
             Previous
           </button>
-          {[1].map((page) => (
+          
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
             <button
               key={page}
+              onClick={() => setCurrentPage(page)}
               className={`w-8 h-8 rounded-lg text-sm font-medium transition-colors ${
-                page === 1
+                page === currentPage
                   ? "text-white"
                   : "text-[#c8cce0] hover:text-white hover:bg-white/10"
               }`}
               style={
-                page === 1
+                page === currentPage
                   ? { background: "linear-gradient(135deg, #9b6dff, #00ffdd)" }
                   : {}
               }
@@ -279,7 +290,12 @@ export function ConsultationsTable({
               {page}
             </button>
           ))}
-          <button className="px-3 py-1.5 text-sm text-[#c8cce0] hover:text-white transition-colors flex items-center gap-1">
+
+          <button 
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+            className="px-3 py-1.5 text-sm text-[#c8cce0] hover:text-white transition-colors flex items-center gap-1 disabled:opacity-50"
+          >
             Next
             <ChevronRight className="w-4 h-4" />
           </button>

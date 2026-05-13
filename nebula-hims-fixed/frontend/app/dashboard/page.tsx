@@ -44,7 +44,6 @@ export default function DashboardPage() {
     }
   }, [isAuthenticated, authLoading, userType, router])
 
-  // NEW: Fetch Dashboard metrics based on Role
   useEffect(() => {
     const currentType = String(userType).toLowerCase()
     
@@ -58,7 +57,6 @@ export default function DashboardPage() {
 
           let aptsData, patientsData, admissionsData, bedsData;
 
-          // DOCTOR DATA FETCH (Filtered)
           if (isDoctor && empId) {
             [aptsData, patientsData, admissionsData, bedsData] = await Promise.all([
               api.appointments.getForDoctor(empId).catch(() => []),
@@ -66,9 +64,7 @@ export default function DashboardPage() {
               api.admissions.getForDoctor(empId).catch(() => []),
               api.beds.getForDoctor(empId).catch(() => [])
             ]);
-          } 
-          // ADMIN / STAFF DATA FETCH (Everything)
-          else {
+          } else {
             [aptsData, patientsData, admissionsData, bedsData] = await Promise.all([
               api.appointments.getToday().catch(() => []),
               api.patients.getAll().catch(() => []),
@@ -94,7 +90,7 @@ export default function DashboardPage() {
       }
       fetchDashboardData()
     }
-  }, [isAuthenticated, userType, user]) // Added 'user' to dependency array
+  }, [isAuthenticated, userType, user]) 
 
   const currentTypeStr = String(userType).toLowerCase()
   if (authLoading || !isAuthenticated || currentTypeStr === 'patient') {
@@ -106,45 +102,78 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex h-screen bg-[#0f1e4a] overflow-hidden relative">
-      <FloatingParticles />
-      
-      {/* Responsive Sidebar: hidden on small screens, block on large */}
-      <div className="hidden lg:block w-[260px] flex-shrink-0 z-20">
-        <Sidebar />
+    <div className="relative min-h-screen bg-[#0f1e4a] overflow-hidden">
+      {/* ✅ The Background Particles - Now stretching perfectly behind everything! */}
+      <div className="absolute inset-0 z-0">
+        <FloatingParticles />
       </div>
+      
+      <div className="relative z-10 flex h-screen">
+        {/* Sidebar Spacer */}
+        <div className="hidden lg:block w-[260px] flex-shrink-0">
+          <Sidebar />
+        </div>
 
-      <div className="flex-1 flex flex-col relative z-10 overflow-hidden">
-        <TopNavbar />
-        <main className="flex-1 overflow-y-auto p-4 lg:p-8 relative">
-          <div className="max-w-7xl mx-auto space-y-8 relative z-10 pb-12">
-            <div className="flex flex-col lg:flex-row gap-6 lg:items-center justify-between">
-              <div className="flex-1"><WelcomeBanner user={user} /></div>
-              <div className="flex items-center gap-4 shrink-0 mt-4 lg:mt-0">
-                <button 
-                  className="group flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all hover:scale-105"
-                  style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", border: "1px solid rgba(0, 255, 221, 0.2)", color: "#00ffdd", boxShadow: "0 4px 20px rgba(0, 255, 221, 0.05)" }}
-                >
-                  <CalendarPlus className="w-4 h-4 group-hover:animate-pulse" />
-                  <span>Schedule</span>
-                </button>
-                <button 
-                  className="group flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-white transition-all hover:scale-105"
-                  style={{ background: "linear-gradient(135deg, #9b6dff, #00ffdd)", boxShadow: "0 4px 20px rgba(155, 109, 255, 0.3)" }}
-                >
-                  <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform duration-300" />
-                  <span>New Patient</span>
-                </button>
+        {/* Main Scrolling Content */}
+        <div className="flex-1 flex flex-col h-screen overflow-y-auto">
+          <TopNavbar />
+          
+          <main className="flex-1 p-6 lg:p-8 relative">
+            <div className="max-w-[1600px] mx-auto space-y-8 relative z-10 pb-12">
+              
+              {/* Top Banner Row */}
+              <div className="flex flex-col xl:flex-row gap-6 xl:items-center justify-between">
+                <div className="flex-1">
+                  <WelcomeBanner user={user} />
+                </div>
+                
+                {/* Action Buttons */}
+                <div className="flex items-center gap-4 shrink-0">
+                  <button 
+                    className="group flex items-center gap-2 px-6 py-3.5 rounded-[12px] font-medium transition-all hover:-translate-y-1"
+                    style={{ 
+                      backgroundColor: "rgba(255, 255, 255, 0.05)", 
+                      border: "1px solid rgba(0, 255, 221, 0.2)", 
+                      color: "#00ffdd", 
+                      boxShadow: "0 8px 32px rgba(0, 255, 221, 0.1)" 
+                    }}
+                  >
+                    <CalendarPlus className="w-4 h-4 group-hover:animate-pulse" />
+                    <span>Schedule</span>
+                  </button>
+                  <button 
+                    className="group flex items-center gap-2 px-6 py-3.5 rounded-[12px] font-bold text-[#0f1e4a] transition-all hover:-translate-y-1 hover:shadow-lg hover:shadow-[#00ffdd]/30"
+                    style={{ 
+                      background: "linear-gradient(135deg, #00ffdd, #9b6dff)", 
+                    }}
+                  >
+                    <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform duration-300" />
+                    <span>New Patient</span>
+                  </button>
+                </div>
               </div>
+
+              {/* Statistics Row */}
+              <StatCards stats={stats} isLoading={loading} />
+              
+              {/* Bottom Layout Row */}
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                <div className="xl:col-span-2">
+                  <AppointmentsTable appointments={appointments} isLoading={loading} />
+                </div>
+                <div className="xl:col-span-1">
+                  <QuickActions />
+                </div>
+              </div>
+
             </div>
-            <StatCards stats={stats} isLoading={loading} />
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-              <div className="xl:col-span-2"><AppointmentsTable appointments={appointments} isLoading={loading} /></div>
-              <div className="xl:col-span-1"><QuickActions /></div>
+            
+            {/* ECG Decoration at the very bottom of the scrolling area */}
+            <div className="relative mt-8">
+               <ECGDecoration />
             </div>
-          </div>
-        </main>
-        <ECGDecoration />
+          </main>
+        </div>
       </div>
     </div>
   )

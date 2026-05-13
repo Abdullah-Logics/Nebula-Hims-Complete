@@ -1,11 +1,11 @@
 "use client"
 
 import { AlertTriangle, Eye, EyeOff, X } from "lucide-react"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import type { Employee } from "./employees-table"
 import type { Department } from "./departments-panel"
 
-// Modal Backdrop
+// ─── Modal Backdrop ────────────────────────────────────────────────────────────
 function ModalBackdrop({
   children,
   onClose,
@@ -37,7 +37,7 @@ function ModalBackdrop({
   )
 }
 
-// Input Field Component
+// ─── Input Field ───────────────────────────────────────────────────────────────
 function InputField({
   label,
   placeholder,
@@ -94,7 +94,7 @@ function InputField({
   )
 }
 
-// Select Field Component
+// ─── Select Field ──────────────────────────────────────────────────────────────
 function SelectField({
   label,
   value,
@@ -131,7 +131,8 @@ function SelectField({
   )
 }
 
-// Add/Edit Employee Modal
+// ─── Add / Edit Employee Modal ─────────────────────────────────────────────────
+// ─── Add / Edit Employee Modal ─────────────────────────────────────────────────
 export function EmployeeModal({
   isOpen,
   onClose,
@@ -143,30 +144,43 @@ export function EmployeeModal({
   onClose: () => void
   employee?: Employee | null
   departments: Department[]
-  onSave: (data: Partial<Employee> & { email?: string; username?: string; password?: string }) => void
+  // ✅ FIXED Prop Type to accept departmentId
+  onSave: (data: Partial<Employee> & { email?: string; username?: string; password?: string; departmentId?: string | number }) => void
 }) {
   const isEdit = !!employee
-  const [formData, setFormData] = useState({
-    name: employee?.name || "",
-    role: employee?.role || "",
-    department: employee?.department || "",
-    contact: employee?.contact || "",
-    cnic: employee?.cnic || "",
+
+  const emptyForm = {
+    name: "",
+    role: "",
+    department: "",
+    contact: "",
+    cnic: "",
     email: "",
     username: "",
     password: "",
-  })
+  }
+
+  const [formData, setFormData] = useState(emptyForm)
+
+  useEffect(() => {
+    if (isOpen) {
+      setFormData({
+        name:       employee?.name       ?? "",
+        role:       employee?.role       ?? "",
+        department: employee?.department ?? "",
+        contact:    employee?.contact    ?? "",
+        cnic:       employee?.cnic       ?? "",
+        email:      "",
+        username:   "",
+        password:   "",
+      })
+    }
+  }, [isOpen, employee])
 
   if (!isOpen) return null
 
-  const roleOptions = [
-    { value: "Doctor", label: "Doctor" },
-    { value: "Nurse", label: "Nurse" },
-    { value: "Admin", label: "Admin" },
-    { value: "Receptionist", label: "Receptionist" },
-    { value: "Technician", label: "Technician" },
-  ]
-
+  const ROLES: Employee["role"][] = ["Doctor", "Nurse", "Admin", "Receptionist", "Technician"]
+  const roleOptions = ROLES.map((r) => ({ value: r, label: r }))
   const deptOptions = departments.map((d) => ({ value: d.name, label: d.name }))
 
   return (
@@ -181,10 +195,7 @@ export function EmployeeModal({
           </button>
         </div>
 
-        <div
-          className="mb-6 h-px w-full"
-          style={{ backgroundColor: "rgba(255, 255, 255, 0.08)" }}
-        />
+        <div className="mb-6 h-px w-full" style={{ backgroundColor: "rgba(255, 255, 255, 0.08)" }} />
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -192,12 +203,12 @@ export function EmployeeModal({
               label="Full Name"
               placeholder="Enter full name..."
               value={formData.name}
-              onChange={(v) => setFormData({ ...formData, name: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, name: v }))}
             />
             <SelectField
               label="Role"
               value={formData.role}
-              onChange={(v) => setFormData({ ...formData, role: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, role: v }))}
               options={roleOptions}
             />
           </div>
@@ -205,14 +216,14 @@ export function EmployeeModal({
             <SelectField
               label="Department"
               value={formData.department}
-              onChange={(v) => setFormData({ ...formData, department: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, department: v }))}
               options={deptOptions}
             />
             <InputField
               label="Contact Number"
               placeholder="e.g. 0300-1234567"
               value={formData.contact}
-              onChange={(v) => setFormData({ ...formData, contact: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, contact: v }))}
             />
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -220,13 +231,13 @@ export function EmployeeModal({
               label="CNIC"
               placeholder="e.g. 35201-1234567-1"
               value={formData.cnic}
-              onChange={(v) => setFormData({ ...formData, cnic: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, cnic: v }))}
             />
             <InputField
               label="Email"
               placeholder="Enter email address"
               value={formData.email}
-              onChange={(v) => setFormData({ ...formData, email: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, email: v }))}
               type="email"
             />
           </div>
@@ -235,13 +246,13 @@ export function EmployeeModal({
               label="Username"
               placeholder="Create username"
               value={formData.username}
-              onChange={(v) => setFormData({ ...formData, username: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, username: v }))}
             />
             <InputField
               label="Password"
               placeholder={isEdit ? "Leave blank to keep current" : "Create password"}
               value={formData.password}
-              onChange={(v) => setFormData({ ...formData, password: v })}
+              onChange={(v) => setFormData((p) => ({ ...p, password: v }))}
               showPasswordToggle
             />
           </div>
@@ -257,7 +268,15 @@ export function EmployeeModal({
           </button>
           <button
             onClick={() => {
-              onSave(formData)
+              // ✅ FIXED: Look up the real numeric ID of the department based on the name!
+              const selectedDept = departments.find((d) => d.name === formData.department);
+              const cleanDeptId = selectedDept ? selectedDept.id.replace(/\D/g, "") : undefined;
+
+              onSave({ 
+                ...formData, 
+                role: formData.role as Employee["role"],
+                departmentId: cleanDeptId // ✅ Now sends the clean number to the backend!
+              })
               onClose()
             }}
             className="rounded-[10px] px-6 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90"
@@ -273,8 +292,7 @@ export function EmployeeModal({
     </ModalBackdrop>
   )
 }
-
-// Delete Employee Modal
+// ─── Delete Employee Modal ─────────────────────────────────────────────────────
 export function DeleteEmployeeModal({
   isOpen,
   onClose,
@@ -320,6 +338,8 @@ export function DeleteEmployeeModal({
           <span className="text-sm text-white">{employee.name}</span>
           <span className="text-sm text-white/60">•</span>
           <span className="text-sm text-white/60">{employee.role}</span>
+          <span className="text-sm text-white/60">•</span>
+          <span className="text-sm text-white/60">{employee.department}</span>
         </div>
 
         <div
@@ -358,7 +378,7 @@ export function DeleteEmployeeModal({
   )
 }
 
-// Add Department Modal
+// ─── Add Department Modal ──────────────────────────────────────────────────────
 export function DepartmentModal({
   isOpen,
   onClose,
@@ -370,14 +390,16 @@ export function DepartmentModal({
   employees: Employee[]
   onSave: (data: { name: string; description: string; head: string }) => void
 }) {
-  const [formData, setFormData] = useState({
-    name: "",
-    description: "",
-    head: "",
-  })
+  const [formData, setFormData] = useState({ name: "", description: "", head: "" })
+
+  // ✅ Reset form each time modal opens
+  useEffect(() => {
+    if (isOpen) setFormData({ name: "", description: "", head: "" })
+  }, [isOpen])
 
   if (!isOpen) return null
 
+  // ✅ Doctor options always built from the live employees prop
   const doctorOptions = employees
     .filter((e) => e.role === "Doctor")
     .map((e) => ({ value: e.id, label: e.name }))
@@ -392,17 +414,14 @@ export function DepartmentModal({
           </button>
         </div>
 
-        <div
-          className="mb-6 h-px w-full"
-          style={{ backgroundColor: "rgba(255, 255, 255, 0.08)" }}
-        />
+        <div className="mb-6 h-px w-full" style={{ backgroundColor: "rgba(255, 255, 255, 0.08)" }} />
 
         <div className="space-y-4">
           <InputField
             label="Department Name"
             placeholder="e.g. Radiology"
             value={formData.name}
-            onChange={(v) => setFormData({ ...formData, name: v })}
+            onChange={(v) => setFormData((p) => ({ ...p, name: v }))}
           />
           <div className="flex flex-col gap-1.5">
             <label className="text-sm" style={{ color: "#c8cce0" }}>
@@ -411,7 +430,7 @@ export function DepartmentModal({
             <textarea
               placeholder="Brief description of this department's function..."
               value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
               rows={3}
               className="w-full resize-none rounded-[10px] px-4 py-3 text-sm text-white placeholder:text-white/40 focus:outline-none"
               style={{
@@ -423,9 +442,14 @@ export function DepartmentModal({
           <SelectField
             label="Department Head"
             value={formData.head}
-            onChange={(v) => setFormData({ ...formData, head: v })}
+            onChange={(v) => setFormData((p) => ({ ...p, head: v }))}
             options={doctorOptions}
           />
+          {doctorOptions.length === 0 && (
+            <p className="text-xs text-white/40 italic">
+              No doctors found. Add a doctor first to assign a department head.
+            </p>
+          )}
         </div>
 
         <div className="mt-8 flex items-center justify-end gap-3">
@@ -441,7 +465,8 @@ export function DepartmentModal({
               onSave(formData)
               onClose()
             }}
-            className="rounded-[10px] px-6 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90"
+            disabled={!formData.name.trim()}
+            className="rounded-[10px] px-6 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
             style={{
               background: "linear-gradient(135deg, #9b6dff, #00ffdd)",
               boxShadow: "0 4px 15px rgba(155, 109, 255, 0.3)",

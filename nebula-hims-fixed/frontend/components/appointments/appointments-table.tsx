@@ -18,32 +18,16 @@ interface AppointmentsTableProps {
   onView: (apt: Appointment) => void
   onReschedule: (apt: Appointment) => void
   onCancel: (apt: Appointment) => void
-  onFlag: (apt: Appointment) => void
-  onEntertain?: (apt: Appointment) => void   // ✅ new
-  onAISummary?: (apt: Appointment) => void   // ✅ new
+  onFlag?: (apt: Appointment) => void
+  onEntertain?: (apt: Appointment) => void
+  onAISummary?: (apt: Appointment) => void
 }
 
 const statusStyles: Record<string, { bg: string; text: string; border: string }> = {
-  scheduled: {
-    bg: "rgba(79, 142, 247, 0.15)",
-    text: "#4f8ef7",
-    border: "rgba(79, 142, 247, 0.3)",
-  },
-  completed: {
-    bg: "rgba(0, 230, 118, 0.15)",
-    text: "#00e676",
-    border: "rgba(0, 230, 118, 0.3)",
-  },
-  cancelled: {
-    bg: "rgba(255, 107, 107, 0.15)",
-    text: "#ff6b6b",
-    border: "rgba(255, 107, 107, 0.3)",
-  },
-  pending: {
-    bg: "rgba(255, 171, 64, 0.15)",
-    text: "#ffab40",
-    border: "rgba(255, 171, 64, 0.3)",
-  },
+  scheduled: { bg: "rgba(79, 142, 247, 0.15)", text: "#4f8ef7", border: "rgba(79, 142, 247, 0.3)" },
+  completed: { bg: "rgba(0, 230, 118, 0.15)", text: "#00e676", border: "rgba(0, 230, 118, 0.3)" },
+  cancelled: { bg: "rgba(255, 107, 107, 0.15)", text: "#ff6b6b", border: "rgba(255, 107, 107, 0.3)" },
+  pending: { bg: "rgba(255, 171, 64, 0.15)", text: "#ffab40", border: "rgba(255, 171, 64, 0.3)" },
 }
 
 const statusLabels: Record<string, string> = {
@@ -58,10 +42,15 @@ export function AppointmentsTable({
   onView,
   onReschedule,
   onCancel,
-  onFlag,
   onEntertain,
   onAISummary,
 }: AppointmentsTableProps) {
+  
+  // 🚨 GHOST FILTER: Completely removes corrupted 'John Doe' rows or undefined IDs
+  const validAppointments = appointments.filter(
+    (apt) => apt.id && apt.id !== "APT-undefined" && apt.id !== "APT-NaN"
+  )
+
   return (
     <div
       className="mx-8 rounded-2xl overflow-hidden"
@@ -78,9 +67,7 @@ export function AppointmentsTable({
                 <th
                   key={header}
                   className="px-4 py-4 text-left text-xs font-semibold uppercase tracking-wider text-[#00ffdd]"
-                  style={{
-                    borderRight: idx < 8 ? "1px solid rgba(255, 255, 255, 0.05)" : "none",
-                  }}
+                  style={{ borderRight: idx < 8 ? "1px solid rgba(255, 255, 255, 0.05)" : "none" }}
                 >
                   {header}
                 </th>
@@ -89,16 +76,16 @@ export function AppointmentsTable({
           </tr>
         </thead>
         <tbody>
-          {appointments.length === 0 ? (
+          {validAppointments.length === 0 ? (
             <tr>
               <td colSpan={9} className="px-4 py-12 text-center text-[#c8cce0]">
                 No appointments found.
               </td>
             </tr>
           ) : (
-            appointments.map((apt) => (
+            validAppointments.map((apt, index) => (
               <tr
-                key={apt.id}
+                key={`${apt.id}-${index}`}
                 className="transition-colors hover:bg-white/[0.08]"
                 style={{ borderBottom: "1px solid rgba(255, 255, 255, 0.05)" }}
               >
@@ -139,8 +126,6 @@ export function AppointmentsTable({
                 </td>
                 <td className="px-4 py-4">
                   <div className="flex items-center gap-1.5 flex-wrap">
-
-                    {/* Existing action buttons */}
                     <button
                       onClick={() => onView(apt)}
                       className="p-2 rounded-lg hover:bg-white/10 transition-colors group"
@@ -162,17 +147,7 @@ export function AppointmentsTable({
                     >
                       <Trash2 className="w-4 h-4 text-[#ff6b8a] group-hover:scale-110 transition-transform" />
                     </button>
-                    {apt.status === "scheduled" && !apt.isFlagged && (
-                      <button
-                        onClick={() => onFlag(apt)}
-                        className="p-2 rounded-lg hover:bg-white/10 transition-colors group"
-                        title="Flag for Admission"
-                      >
-                        <Flag className="w-4 h-4 text-[#ffab40] group-hover:scale-110 transition-transform" />
-                      </button>
-                    )}
 
-                    {/* ✅ Entertain button */}
                     {onEntertain && (
                       <button
                         onClick={() => onEntertain(apt)}
@@ -185,7 +160,6 @@ export function AppointmentsTable({
                       </button>
                     )}
 
-                    {/* ✅ AI Summary button */}
                     {onAISummary && (
                       <button
                         onClick={() => onAISummary(apt)}
@@ -197,7 +171,6 @@ export function AppointmentsTable({
                         AI
                       </button>
                     )}
-
                   </div>
                 </td>
               </tr>

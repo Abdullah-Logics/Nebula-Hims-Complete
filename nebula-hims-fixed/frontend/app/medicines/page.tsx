@@ -3,8 +3,7 @@
 import { useState, useMemo, useEffect } from "react"
 import { Pill, Package, Search, ChevronDown } from "lucide-react"
 import { FloatingParticles } from "@/components/nebula/floating-particles"
-import { NebulaSidebar } from "@/components/nebula/nebula-sidebar"
-import { TopNavbar } from "@/components/nebula/top-navbar"
+import { Navbar } from "@/components/nebula/navbar" 
 import { StatCards } from "@/components/nebula/stat-cards"
 import { MedicineTable } from "@/components/nebula/medicine-table"
 import { MedicineDrawer } from "@/components/nebula/medicine-drawer"
@@ -15,7 +14,7 @@ import { EditMedicineModal } from "@/components/nebula/modals/edit-medicine-moda
 import { RestockModal } from "@/components/nebula/modals/restock-modal"
 import { DeleteMedicineModal } from "@/components/nebula/modals/delete-medicine-modal"
 import { ViewDetailsModal } from "@/components/nebula/modals/view-details-modal"
-import { type Medicine, calculateRevenue, getTopRevenuesMedicines } from "@/lib/medicine-data"
+import { type Medicine } from "@/lib/medicine-data" 
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,26 +23,27 @@ import {
 } from "@/components/ui/dropdown-menu"
 import api from "@/lib/api"
 
+// Mapping to match your backend SQL columns exactly
 interface ApiInventory {
   MedicineID: number
   MedicineName?: string
-  GenericName?: string
+  Formula?: string
   Category?: string
-  UnitPrice?: number
-  QuantityInStock?: number
-  TotalSold?: number
+  Price?: number
+  Quantity?: number
+  Sales?: number
   SupplierName?: string
   ExpiryDate?: string
 }
 
 function mapMedicine(m: ApiInventory): Medicine {
-  const stock = m.QuantityInStock ?? 0
-  const price = m.UnitPrice ?? 0
-  const sold = m.TotalSold ?? 0
+  const stock = m.Quantity ?? 0
+  const price = m.Price ?? 0
+  const sold = m.Sales ?? 0
   return {
     id: `MED${String(m.MedicineID).padStart(3, "0")}`,
     name: m.MedicineName ?? "—",
-    formula: m.GenericName ?? "—",
+    formula: m.Formula ?? "—",
     category: m.Category ?? "General",
     unitPrice: price,
     currentStock: stock,
@@ -75,13 +75,13 @@ export default function MedicinesPharmacyPage() {
   const [modalMedicine, setModalMedicine] = useState<Medicine | null>(null)
 
   const fetchMedicines = () => {
-    api.pharmacy
-      .getInventory()
-      .then((data) => setMedicines((data as ApiInventory[]).map(mapMedicine)))
-      .catch(() => {})
+    // ✅ No more fake getAll() fallbacks. Strictly using getInventory!
+    api.pharmacy.getInventory()
+      .then((data: any) => setMedicines((data as ApiInventory[]).map(mapMedicine)))
+      .catch((err) => console.error("Fetch Error:", err))
       .finally(() => setLoading(false))
   }
-
+  
   useEffect(() => { fetchMedicines() }, [])
 
   const stats = useMemo(() => ({
@@ -104,45 +104,69 @@ export default function MedicinesPharmacyPage() {
       case "price-high": result.sort((a, b) => b.unitPrice - a.unitPrice); break
       case "price-low": result.sort((a, b) => a.unitPrice - b.unitPrice); break
       case "stock-low": result.sort((a, b) => a.currentStock - b.currentStock); break
-      case "revenue-high": result.sort((a, b) => calculateRevenue(b) - calculateRevenue(a)); break
+      case "revenue-high": result.sort((a, b) => (b.sales * b.unitPrice) - (a.sales * a.unitPrice)); break
     }
     return result
   }, [medicines, filterTab, searchQuery, sortOption])
 
   const totalPages = Math.ceil(filteredMedicines.length / 8) || 1
   const paginatedMedicines = filteredMedicines.slice((currentPage - 1) * 8, currentPage * 8)
-  const revenueData = useMemo(() => getTopRevenuesMedicines(medicines, 5), [medicines])
+  
+  const revenueData = useMemo(() => {
+    return [...medicines]
+      .map(m => ({ name: m.name, revenue: m.sales * m.unitPrice }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5)
+  }, [medicines])
+  
   const mostSoldMedicine = useMemo(() => [...medicines].sort((a, b) => b.sales - a.sales)[0], [medicines])
 
+  // Modals Handlers
   const handleAddMedicine = async (data: { name: string; formula: string; unitPrice: number; initialStock: number }) => {
     try {
       await api.medicines.create({
         medicineName: data.name,
-        genericName: data.formula,
-        unitPrice: data.unitPrice,
-        initialStock: data.initialStock,
+        formula: data.formula,      
+        price: data.unitPrice,      
+        quantity: data.initialStock 
       })
+      setAddModalOpen(false)
       fetchMedicines()
-    } catch { /* ignore */ }
+    } catch (err: any) { alert("Add Failed: " + (err.message || "Check terminal")) }
   }
 
   const handleSaveEdit = async (id: string, updates: { name: string; formula: string; unitPrice: number }) => {
-    const numId = parseInt(id.replace("MED", ""))
-    await api.medicines.update(numId, { medicineName: updates.name, genericName: updates.formula, unitPrice: updates.unitPrice }).catch(() => {})
-    fetchMedicines()
+    try {
+      const numId = parseInt(id.replace("MED", ""))
+      await api.medicines.update(numId, { 
+        medicineName: updates.name, 
+        formula: updates.formula, 
+        price: updates.unitPrice    
+      })
+      setEditModalOpen(false)
+      if (drawerOpen) setDrawerOpen(false)
+      fetchMedicines()
+    } catch (err: any) { alert("Edit Failed: " + (err.message || "Check terminal")) }
   }
 
   const handleConfirmRestock = async (id: string, quantity: number) => {
-    const numId = parseInt(id.replace("MED", ""))
-    await api.pharmacy.restock(numId, quantity).catch(() => {})
-    fetchMedicines()
+    try {
+      const numId = parseInt(id.replace("MED", ""))
+      await api.pharmacy.restock(numId, quantity)
+      setRestockModalOpen(false)
+      if (drawerOpen) setDrawerOpen(false)
+      fetchMedicines()
+    } catch (err: any) { alert("Restock Failed: " + (err.message || "Check terminal")) }
   }
 
   const handleConfirmDelete = async (id: string) => {
-    const numId = parseInt(id.replace("MED", ""))
-    await api.medicines.delete(numId).catch(() => {})
-    if (selectedMedicine?.id === id) { setSelectedMedicine(null); setDrawerOpen(false) }
-    fetchMedicines()
+    try {
+      const numId = parseInt(id.replace("MED", ""))
+      await api.medicines.delete(numId)
+      setDeleteModalOpen(false)
+      if (selectedMedicine?.id === id) { setSelectedMedicine(null); setDrawerOpen(false) }
+      fetchMedicines()
+    } catch (err: any) { alert("Delete Failed: " + (err.message || "Check terminal")) }
   }
 
   const sortLabels: Record<SortOption, string> = {
@@ -153,11 +177,12 @@ export default function MedicinesPharmacyPage() {
   return (
     <div className="min-h-screen bg-[#0f1e4a]">
       <FloatingParticles />
-      <NebulaSidebar />
 
-      <div className="relative z-10 ml-[220px]">
-        <TopNavbar />
-        <main className="p-8">
+      {/* No Sidebar, just full width content with Navbar on top */}
+      <div className="relative z-10 w-full flex flex-col">
+        <Navbar />
+        
+        <main className="p-8 w-full max-w-[1600px] mx-auto">
           <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-[32px] font-bold text-white">Medicines & Pharmacy</h1>

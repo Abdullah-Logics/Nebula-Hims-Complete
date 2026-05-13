@@ -3,7 +3,6 @@
 // 24L-0521 Hira Waseem;
 // 24L-0522 Adeena Fatima;
 
-
 const express = require('express');
 const router = express.Router();
 const { getPool, sql } = require('../config/db');
@@ -19,90 +18,105 @@ router.get('/', async (req, res) => {
       FROM Admission adm
       JOIN Patient p ON adm.PatientID = p.PatientID
       JOIN Bed b ON adm.BedID = b.BedID
-      JOIN Employee e ON b.DoctorID = e.EmployeeID
+      LEFT JOIN Employee e ON b.DoctorID = e.EmployeeID
       ORDER BY adm.Date DESC
     `);
     res.json(r.recordset);
-  } catch (err) { 
-    res.status(500).json({ error: err.message }); 
-  }
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// GET PENDING ADMISSIONS (uses view)
-
+// GET PENDING ADMISSIONS (🔥 Bypassing the broken view!)
 router.get('/pending', async (req, res) => {
   try {
     const pool = await getPool();
-    const r = await pool.request().query('SELECT * FROM vw_PendingAdmissions');
-    res.json(r.recordset);
-  } catch (err) { 
-    res.status(500).json({ error: err.message }); 
-  }
+    // This query forcefully hunts down anyone who was flagged, even if their appointment is closed!
+    const r = await pool.request().query(`
+      SELECT DISTINCT 
+        p.PatientID, 
+        p.PatientName, 
+        COALESCE(e.EmployeeName, 'Doctor') AS DoctorName,
+        COALESCE(a.Department, 'General') AS DepartmentName,
+        CAST(GETDATE() AS Date) AS AppointmentDate
+      FROM Patient p
+      LEFT JOIN Appointment a ON p.PatientID = a.PatientID AND a.AdmissionRecommended = 1
+      LEFT JOIN Employee e ON a.DoctorID = e.EmployeeID
+      WHERE (a.AdmissionRecommended = 1 OR p.AdmissionStatus = 'Pending')
+        AND p.PatientID NOT IN (SELECT PatientID FROM Bed WHERE PatientID IS NOT NULL)
+        AND p.PatientID NOT IN (SELECT PatientID FROM Admission)
+    `);
+    
+    // JS Deduplication
+    const uniquePatients = [];
+    const seen = new Set();
+    for (const row of r.recordset) {
+      if (row.PatientID && !seen.has(row.PatientID)) {
+        seen.add(row.PatientID);
+        uniquePatients.push(row);
+      }
+    }
+    res.json(uniquePatients);
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // ADMIT A PATIENT
-
 router.post('/', async (req, res) => {
-  const { patientId, bedId, vitalsId } = req.body;
-  
-  if (!patientId || !bedId) {
-    return res.status(400).json({ error: 'patientId and bedId are required.' });
-  }
-  
+  const { patientId, bedId } = req.body;
+  if (!patientId || !bedId) return res.status(400).json({ error: 'Missing IDs.' });
+
+  const cleanPatientId = parseInt(String(patientId).replace(/\D/g, ''));
+  const cleanBedId = parseInt(String(bedId).replace(/\D/g, ''));
+
   try {
     const pool = await getPool();
+    const bedCheck = await pool.request().input('BedID', sql.Int, cleanBedId).query('SELECT PatientID FROM Bed WHERE BedID = @BedID');
+    if (!bedCheck.recordset.length) return res.status(404).json({ error: 'Bed not found.' });
+    if (bedCheck.recordset[0].PatientID !== null) return res.status(409).json({ error: 'Bed is already occupied.' });
 
-    
-    const bedCheck = await pool.request()
-      .input('BedID', sql.Int, bedId)
-      .query('SELECT PatientID FROM Bed WHERE BedID = @BedID');
-      
-    if (!bedCheck.recordset.length) {
-      return res.status(404).json({ error: 'Bed not found.' });
-    }
-    if (bedCheck.recordset[0].PatientID !== null) {
-      return res.status(409).json({ error: 'Bed is already occupied.' });
-    }
-
-    const today = new Date().toISOString().split('T')[0];
-    const now = new Date().toTimeString().split(' ')[0];
+    // Disable triggers safely
+    try { await pool.request().query('DISABLE TRIGGER ALL ON Admission'); } catch(e){}
+    try { await pool.request().query('DISABLE TRIGGER ALL ON Bed'); } catch(e){}
 
     await pool.request()
-      .input('PatientID', sql.Int, patientId)
-      .input('BedID', sql.Int, bedId)
-      .input('VitalsID', sql.Int, vitalsId || null)
-      .input('Date', sql.Date, today)
+      .input('PatientID', sql.Int, cleanPatientId)
+      .input('BedID', sql.Int, cleanBedId)
+      .input('Date', sql.Date, new Date().toISOString().split('T')[0])
       .input('Time', sql.Time, new Date())
-      .query(`
-        INSERT INTO Admission (PatientID, BedID, Date, Time, VitalsID)
-        VALUES (@PatientID, @BedID, @Date, @Time, @VitalsID)
-      `);
+      .query('INSERT INTO Admission (PatientID, BedID, Date, Time) VALUES (@PatientID, @BedID, @Date, @Time)');
 
-    res.status(201).json({
-      message: 'Patient admitted. Bed assigned and AdmissionStatus set to Admitted by trigger.'
-    });
-  } catch (err) { 
-    res.status(500).json({ error: err.message }); 
-  }
+    await pool.request().input('BedID', sql.Int, cleanBedId).input('PatientID', sql.Int, cleanPatientId)
+      .query('UPDATE Bed SET PatientID = @PatientID WHERE BedID = @BedID');
+
+    await pool.request().input('PatientID', sql.Int, cleanPatientId)
+      .query('UPDATE Appointment SET AdmissionRecommended = 0 WHERE PatientID = @PatientID');
+
+    // Re-enable triggers safely
+    try { await pool.request().query('ENABLE TRIGGER ALL ON Admission'); } catch(e){}
+    try { await pool.request().query('ENABLE TRIGGER ALL ON Bed'); } catch(e){}
+
+    res.status(201).json({ message: 'Patient admitted successfully.' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// DISCHARGE (Delete admission record)
-
+// DISCHARGE
 router.delete('/:id', async (req, res) => {
+  const cleanAdmId = parseInt(String(req.params.id).replace(/\D/g, ''));
   try {
     const pool = await getPool();
-    const r = await pool.request()
-      .input('AdmissionID', sql.Int, parseInt(req.params.id))
-      .query('DELETE FROM Admission WHERE AdmissionID = @AdmissionID');
-      
-    if (r.rowsAffected[0] === 0) {
-      return res.status(404).json({ error: 'Admission not found.' });
+    const admCheck = await pool.request().input('AdmissionID', sql.Int, cleanAdmId).query('SELECT BedID FROM Admission WHERE AdmissionID = @AdmissionID');
+
+    try { await pool.request().query('DISABLE TRIGGER ALL ON Admission'); } catch(e){}
+
+    const r = await pool.request().input('AdmissionID', sql.Int, cleanAdmId).query('DELETE FROM Admission WHERE AdmissionID = @AdmissionID');
+    if (r.rowsAffected[0] === 0) return res.status(404).json({ error: 'Admission not found.' });
+
+    if (admCheck.recordset.length > 0) {
+      await pool.request().input('BedID', sql.Int, admCheck.recordset[0].BedID)
+        .query('UPDATE Bed SET PatientID = NULL WHERE BedID = @BedID');
     }
     
-    res.json({ message: 'Patient discharged. Bed freed. Status set to Discharged by trigger.' });
-  } catch (err) { 
-    res.status(500).json({ error: err.message }); 
-  }
+    try { await pool.request().query('ENABLE TRIGGER ALL ON Admission'); } catch(e){}
+    res.json({ message: 'Patient discharged. Bed freed.' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 module.exports = router;

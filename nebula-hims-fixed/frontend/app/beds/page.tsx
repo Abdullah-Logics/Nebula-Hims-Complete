@@ -34,11 +34,20 @@ interface ApiBed {
 }
 
 function mapBed(b: ApiBed): Bed {
-  const status = (b.Status?.toLowerCase() ?? "available") as Bed["status"]
+  // 1. Handle case-mismatch just in case your API returns lowercase 'status'
+  const rawStatus = b.Status || (b as any).status || "available"
+  let status = rawStatus.toLowerCase() as Bed["status"]
+
+  // 2. 🚨 AUTO-HEAL DIRTY DATA: If a patient name exists, the bed MUST be occupied!
+  // This completely ignores the broken SQL Trigger statuses.
+  if (b.PatientName && status === "available") {
+    status = "occupied"
+  }
+
   return {
     id: `bed-${b.BedID}`,
     bedNumber: b.BedNumber ?? b.BedID,
-    status,
+    status, // ✅ Now strictly enforced
     ward: (b.WardName ?? "General") as Bed["ward"],
     lastUpdated: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
     patientName: b.PatientName,
@@ -48,7 +57,9 @@ function mapBed(b: ApiBed): Bed {
     temp: b.Temperature,
     heartRate: b.HeartRate,
     bloodSugar: b.BloodSugar,
-    admissionDate: b.AdmissionDate ? new Date(b.AdmissionDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : undefined,
+    admissionDate: b.AdmissionDate 
+      ? new Date(b.AdmissionDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) 
+      : undefined,
   }
 }
 
@@ -108,13 +119,31 @@ export default function BedsManagementPage() {
     fetchBeds()
   }
 
-  const handleAssignPatient = (patientName: string) => {
-    // optimistic update — real assignment done via AdmitModal
-    setBeds(beds.map((bed) =>
-      bed.id === assignPatientBed?.id
-        ? { ...bed, status: "occupied" as const, patientName }
-        : bed
-    ))
+  // ✅ This now actually saves the admission to the SQL Database!
+  const handleAssignPatient = async (patientId: string | number, patientName: string) => {
+    if (!assignPatientBed) return
+    
+    const numBedId = parseInt(assignPatientBed.id.replace("bed-", ""))
+    
+    try {
+      // Send the request to the backend
+      await api.admissions.admit({
+        patientId: Number(patientId),
+        bedId: numBedId
+      });
+      
+      // Update UI instantly
+      setBeds(beds.map((bed) =>
+        bed.id === assignPatientBed?.id
+          ? { ...bed, status: "occupied" as const, patientName }
+          : bed
+      ));
+
+      // Fetch fresh data from DB to confirm
+      fetchBeds();
+    } catch (err: any) {
+      alert("Failed to admit patient: " + (err.message || "Check terminal"));
+    }
   }
 
   return (

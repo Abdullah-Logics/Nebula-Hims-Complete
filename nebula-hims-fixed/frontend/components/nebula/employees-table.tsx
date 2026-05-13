@@ -41,6 +41,10 @@ export function EmployeesTable({
 }: EmployeesTableProps) {
   const [roleFilter, setRoleFilter] = useState<string>("All Roles")
   const [searchQuery, setSearchQuery] = useState("")
+  
+  // ✅ ADDED DYNAMIC PAGINATION STATE
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 8
 
   const filteredEmployees = employees.filter((emp) => {
     const matchesRole = roleFilter === "All Roles" || emp.role === roleFilter
@@ -52,6 +56,13 @@ export function EmployeesTable({
       emp.department.toLowerCase().includes(searchQuery.toLowerCase())
     return matchesRole && matchesDept && matchesSearch
   })
+
+  // ✅ DYNAMIC MATH: Slice the array to only show the current page
+  const totalPages = Math.max(1, Math.ceil(filteredEmployees.length / itemsPerPage))
+  const paginatedEmployees = filteredEmployees.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  )
 
   return (
     <div
@@ -81,7 +92,7 @@ export function EmployeesTable({
         <div className="flex items-center gap-3">
           <select
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
+            onChange={(e) => { setRoleFilter(e.target.value); setCurrentPage(1); }}
             className="rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
             style={{
               backgroundColor: "rgba(255, 255, 255, 0.08)",
@@ -106,7 +117,7 @@ export function EmployeesTable({
               type="text"
               placeholder="Search by name, role, department..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
               className="w-56 bg-transparent text-sm text-white placeholder:text-white/40 focus:outline-none"
             />
           </div>
@@ -132,9 +143,10 @@ export function EmployeesTable({
             </tr>
           </thead>
           <tbody>
-            {filteredEmployees.map((employee) => {
+            {/* ✅ RENDERING ONLY PAGINATED EMPLOYEES */}
+            {paginatedEmployees.map((employee) => {
               const isSelected = selectedEmployee?.id === employee.id
-              const colors = roleColors[employee.role]
+              const colors = roleColors[employee.role] || roleColors["Admin"]
 
               return (
                 <tr
@@ -203,34 +215,40 @@ export function EmployeesTable({
         </table>
       </div>
 
-      {/* Pagination */}
+      {/* ✅ FULLY DYNAMIC PAGINATION CONTROLS */}
       <div className="flex items-center justify-between border-t border-white/10 px-4 py-3">
         <p className="text-sm text-white/60">
-          Showing 1-{filteredEmployees.length} of {employees.length} employees
+          Showing {paginatedEmployees.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}-{Math.min(currentPage * itemsPerPage, filteredEmployees.length)} of {filteredEmployees.length} employees
         </p>
         <div className="flex items-center gap-2">
           <button
-            className="rounded-lg px-3 py-1.5 text-sm text-white/60 transition-colors hover:bg-white/10"
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            className="rounded-lg px-3 py-1.5 text-sm text-white/60 transition-colors hover:bg-white/10 disabled:opacity-50"
             style={{ border: "1px solid rgba(255, 255, 255, 0.15)" }}
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          {[1, 2, 3].map((page) => (
+          
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
             <button
               key={page}
+              onClick={() => setCurrentPage(page)}
               className="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
               style={{
                 background:
-                  page === 1 ? "linear-gradient(135deg, #9b6dff, #00ffdd)" : "transparent",
-                color: page === 1 ? "#0f1e4a" : "white",
-                border: page === 1 ? "none" : "1px solid rgba(255, 255, 255, 0.15)",
+                  page === currentPage ? "linear-gradient(135deg, #9b6dff, #00ffdd)" : "transparent",
+                color: page === currentPage ? "#0f1e4a" : "white",
+                border: page === currentPage ? "none" : "1px solid rgba(255, 255, 255, 0.15)",
               }}
             >
               {page}
             </button>
           ))}
           <button
-            className="rounded-lg px-3 py-1.5 text-sm text-white/60 transition-colors hover:bg-white/10"
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+            className="rounded-lg px-3 py-1.5 text-sm text-white/60 transition-colors hover:bg-white/10 disabled:opacity-50"
             style={{ border: "1px solid rgba(255, 255, 255, 0.15)" }}
           >
             <ChevronRight className="h-4 w-4" />

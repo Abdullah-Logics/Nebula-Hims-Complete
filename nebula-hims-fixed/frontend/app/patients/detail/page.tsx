@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import api from "@/lib/api";
 
 import { FloatingParticles } from "@/components/floating-particles";
-import { NebulaNavbar } from "@/components/nebula-navbar";
+import { Navbar } from "@/components/nebula-navbar";
 import { NebulaBreadcrumb } from "@/components/nebula-breadcrumb";
 import { PatientProfileCard, Patient } from "@/components/patient-profile-card";
 import { PatientTabs } from "@/components/patient-tabs";
@@ -46,7 +46,7 @@ function PatientDetailContent() {
   if (!patient) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center text-white relative z-10" style={{ backgroundColor: "#0f1e4a" }}>
-        <NebulaNavbar />
+        <Navbar />
         <div className="flex-1 flex flex-col items-center justify-center mt-[-100px]">
           <h1 className="text-3xl font-bold mb-4">Patient Not Found</h1>
           <p className="text-[#c8cce0]">We couldn't locate a patient with ID: {id}</p>
@@ -66,7 +66,7 @@ function PatientDetailContent() {
       {/* Main Content */}
       <div className="relative z-10 pb-20">
         {/* Navbar */}
-        <NebulaNavbar />
+        <Navbar />
 
         {/* Breadcrumb */}
         <div className="px-8 mt-6">

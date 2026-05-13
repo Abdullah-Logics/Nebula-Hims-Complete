@@ -95,3 +95,8 @@ SELECT * FROM Vitals WHERE VitalsID = @VitalsID;
 INSERT INTO Vitals (Date, Time, BP, Temperature, HeartRate, Sugar, Weight, Height) OUTPUT INSERTED.VitalsID VALUES (@Date, @Time, @BP, @Temperature, @HeartRate, @Sugar, @Weight, @Height);
 UPDATE Vitals SET BP = COALESCE(@BP, BP), Temperature = COALESCE(@Temperature, Temperature), HeartRate = COALESCE(@HeartRate, HeartRate), Sugar = COALESCE(@Sugar, Sugar), Weight = COALESCE(@Weight, Weight), Height = COALESCE(@Height, Height) WHERE VitalsID = @VitalsID;
 DELETE FROM Vitals WHERE VitalsID = @VitalsID;
+
+
+use nebula_hims;
+ALTER TABLE Vitals ADD PatientID INT;
+ALTER TABLE Vitals ADD CONSTRAINT FK_Vitals_Patient FOREIGN KEY (PatientID) REFERENCES Patient(PatientID);

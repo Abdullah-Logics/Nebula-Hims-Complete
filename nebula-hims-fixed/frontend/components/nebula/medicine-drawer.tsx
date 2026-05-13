@@ -11,6 +11,8 @@ interface MedicineDrawerProps {
   onClose: () => void
   onRestock: (medicine: Medicine) => void
   onEdit: (medicine: Medicine) => void
+  /** Pass the full medicine list so the drawer can compute a real maxStock */
+  allMedicines?: Medicine[]
 }
 
 interface PrescriptionRecord {
@@ -48,12 +50,12 @@ export function MedicineDrawer({
   onClose,
   onRestock,
   onEdit,
+  allMedicines = [],
 }: MedicineDrawerProps) {
   const [prescriptionHistory, setPrescriptionHistory] = useState<PrescriptionRecord[]>([])
 
   useEffect(() => {
     if (!isOpen || !medicine) return
-    // Fetch all prescriptions and filter by medicine name
     api.prescriptions.getAll().then((data) => {
       const all = data as (PrescriptionRecord & { MedicineName?: string })[]
       const filtered = all
@@ -65,7 +67,13 @@ export function MedicineDrawer({
 
   if (!medicine) return null
 
-  const maxStock = 400
+  // ✅ maxStock derived from actual data — highest stock across all medicines.
+  //    Falls back to medicine.currentStock if list is empty (never a magic number).
+  const maxStock =
+    allMedicines.length > 0
+      ? Math.max(...allMedicines.map((m) => m.currentStock + m.sales), medicine.currentStock)
+      : Math.max(medicine.currentStock + medicine.sales, medicine.currentStock, 1)
+
   const stockPercentage = Math.min((medicine.currentStock / maxStock) * 100, 100)
   const stockColor =
     medicine.currentStock === 0
@@ -89,9 +97,7 @@ export function MedicineDrawer({
         className={`fixed right-0 top-0 z-50 h-full w-[340px] transform border-l border-[rgba(155,109,255,0.25)] bg-[#0d1a3a] transition-transform duration-300 ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
-        style={{
-          boxShadow: "-8px 0 32px rgba(155, 109, 255, 0.15)",
-        }}
+        style={{ boxShadow: "-8px 0 32px rgba(155, 109, 255, 0.15)" }}
       >
         <div className="flex h-full flex-col overflow-y-auto">
           {/* Header */}
@@ -112,17 +118,17 @@ export function MedicineDrawer({
           </div>
 
           <div className="flex-1 space-y-6 p-6">
-            {/* Medicine Details Section */}
+            {/* Medicine Details */}
             <div>
               <h3 className="mb-3 border-l-[3px] border-[#00ffdd] pl-3 text-xs font-medium uppercase tracking-wider text-[#00ffdd]">
                 Medicine Details
               </h3>
               <div className="space-y-3">
                 {[
-                  { label: "Medicine ID", value: medicine.id },
-                  { label: "Medicine Name", value: medicine.name },
-                  { label: "Formula / Type", value: medicine.formula },
-                  { label: "Unit Price", value: `Rs. ${medicine.unitPrice}` },
+                  { label: "Medicine ID",     value: medicine.id },
+                  { label: "Medicine Name",   value: medicine.name },
+                  { label: "Formula / Type",  value: medicine.formula },
+                  { label: "Unit Price",      value: `Rs. ${medicine.unitPrice}` },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -135,7 +141,7 @@ export function MedicineDrawer({
               </div>
             </div>
 
-            {/* Stock & Sales Section */}
+            {/* Stock & Sales */}
             <div>
               <h3 className="mb-3 border-l-[3px] border-[#b388ff] pl-3 text-xs font-medium uppercase tracking-wider text-[#b388ff]">
                 Stock & Sales
@@ -163,16 +169,16 @@ export function MedicineDrawer({
               </div>
             </div>
 
-            {/* Stock Level Bar */}
+            {/* Stock Level Bar — scale is relative to real max across all medicines */}
             <div>
-              <p className="mb-2 text-xs text-[#c8cce0]">Stock Level</p>
+              <p className="mb-2 text-xs text-[#c8cce0]">
+                Stock Level{" "}
+                <span className="text-white/30">(relative to highest in inventory)</span>
+              </p>
               <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
                 <div
                   className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${stockPercentage}%`,
-                    backgroundColor: stockColor,
-                  }}
+                  style={{ width: `${stockPercentage}%`, backgroundColor: stockColor }}
                 />
               </div>
               <p className="mt-1 text-xs text-[#c8cce0]">
@@ -196,26 +202,26 @@ export function MedicineDrawer({
               </button>
             </div>
 
-            {/* Prescription History Teaser */}
+            {/* Prescription History */}
             <div>
               <h3 className="mb-3 text-xs font-medium uppercase tracking-wider text-[#c8cce0]">
                 Recently Prescribed In
               </h3>
               {prescriptionHistory.length === 0 ? (
-                <p className="text-xs text-[#c8cce0]/60 italic">No recent prescriptions found.</p>
+                <p className="text-xs italic text-[#c8cce0]/60">No recent prescriptions found.</p>
               ) : (
                 <div className="space-y-2">
                   {prescriptionHistory.map((item, index) => (
-                    <div
-                      key={index}
-                      className="rounded-lg bg-white/[0.04] p-3"
-                    >
+                    <div key={index} className="rounded-lg bg-white/[0.04] p-3">
                       <p className="text-sm font-medium text-white">{item.Disease || "—"}</p>
                       <p className="mt-1 text-xs text-[#c8cce0]">
                         {item.Date || item.ConsultationDate
-                          ? new Date(item.Date || item.ConsultationDate!).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })
-                          : "—"}{" "}
-                        {item.DoctorName ? `• ${item.DoctorName}` : ""}
+                          ? new Date(item.Date || item.ConsultationDate!).toLocaleDateString(
+                              "en-PK",
+                              { day: "numeric", month: "short", year: "numeric" }
+                            )
+                          : "—"}
+                        {item.DoctorName ? ` • ${item.DoctorName}` : ""}
                       </p>
                     </div>
                   ))}
